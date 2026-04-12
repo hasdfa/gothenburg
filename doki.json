@@ -1,0 +1,24 @@
+{
+  "services": [
+    {
+      "name": "gothenburg dev",
+      "command": "pnpm run dev",
+      "autoStart": false,
+      "restartOnExit": false
+    },
+    {
+      "name": "@gothenburg/backend dev",
+      "command": "npm run dev",
+      "cwd": "apps/backend",
+      "autoStart": false,
+      "restartOnExit": false
+    },
+    {
+      "name": "@gothenburg/frontend dev",
+      "command": "npm run dev",
+      "cwd": "apps/frontend",
+      "autoStart": false,
+      "restartOnExit": false
+    }
+  ]
+}

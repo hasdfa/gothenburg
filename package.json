@@ -1,0 +1,17 @@
+{
+  "name": "gothenburg",
+  "private": true,
+  "scripts": {
+    "dev:backend": "nx run backend:dev",
+    "dev:dashboard": "nx run dashboard:dev",
+    "dev": "nx run-many -t dev",
+    "build": "nx run-many -t build",
+    "lint": "nx run-many -t lint"
+  },
+  "devDependencies": {
+    "nx": "^22.6.5"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["better-sqlite3"]
+  }
+}

@@ -1,0 +1,36 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+allowBuilds:
+  '"': true
+  ',': true
+  '-': true
+  /: true
+  '@': true
+  '@parcel/watcher': true
+  '[': true
+  ']': true
+  a: true
+  b: true
+  c: true
+  d: true
+  e: true
+  esbuild: true
+  f: true
+  h: true
+  i: true
+  j: true
+  l: true
+  n: true
+  nx: true
+  o: true
+  p: true
+  r: true
+  s: true
+  sharp: true
+  t: true
+  u: true
+  v: true
+  w: true
+  x: true
+  y: true

@@ -1,0 +1,24 @@
+{
+  "name": "@gothenburg/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc --build",
+    "start": "node dist/main.js",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@effect/platform": "^0.78.0",
+    "@effect/platform-node": "^0.73.0",
+    "@gothenburg/agent-runtime": "workspace:*",
+    "@gothenburg/protocol": "workspace:*",
+    "effect": "^3.14.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.6.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
