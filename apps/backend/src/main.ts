@@ -35,6 +35,7 @@ const registry = new AcpRegistryService(registryCachePath)
 const pool = new AcpClientPool(repos)
 const scheduler = new Scheduler(repos, {
   maxConcurrency: Number(process.env.PAPERCLIP_MAX_CONCURRENCY ?? 4),
+  maxRuns: Number(process.env.PAPERCLIP_MAX_RUNS ?? 200),
 })
 scheduler.startSafetyTimer()
 

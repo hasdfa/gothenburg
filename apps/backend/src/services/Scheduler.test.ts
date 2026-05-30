@@ -306,4 +306,32 @@ describe("Scheduler — board-as-state-machine (M1)", () => {
       expect(startCalls).toHaveLength(1) // no retry
       expect(repos.issues.get(card.id)!.assigneeIds).toEqual(["human-board"])
     }))
+
+  it("T5.2 caps cumulative runs per orchestration and escalates once", () =>
+    withCtx(({ repos, companyId, starter, startCalls, complete }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      for (let i = 0; i < 5; i++) {
+        const w = repos.agents.create({ companyId, name: `W${i}`, role: "Engineer" })
+        repos.issues.create({
+          companyId,
+          title: `Card ${i}`,
+          status: "todo",
+          parentId: root.id,
+          assigneeIds: [w.id],
+        })
+      }
+      // High concurrency so the only limiter is the cumulative run budget.
+      const scheduler = new Scheduler(repos, { maxConcurrency: 10, maxRuns: 2 })
+      scheduler.configure(starter)
+      scheduler.start(companyId, root.id)
+      expect(startCalls).toHaveLength(2) // only the budget's worth started
+
+      // Finishing those does NOT grant more runs — the cumulative cap holds.
+      for (const run of repos.runs.list({ companyId })) complete(scheduler, run.id)
+      expect(startCalls).toHaveLength(2)
+      expect(repos.issues.list(companyId, { parentId: root.id, status: ["todo"] }).length).toBe(3)
+
+      const acts = repos.activity.list(companyId, { targetId: root.id })
+      expect(acts.some((a) => a.actorName === "Scheduler" && a.action.includes("run budget"))).toBe(true)
+    }))
 })

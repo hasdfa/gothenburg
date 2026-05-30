@@ -13,6 +13,7 @@ import type {
   PlanProposalStatus,
   MergeProposal,
   MergeProposalStatus,
+  IssueRelation,
   Issue,
   IssueResolvedRelation,
   Message,
@@ -141,6 +142,8 @@ export const useMergeProposals = (status: MergeProposalStatus | "all" = "pending
     () => api.mergeProposals.list(status === "all" ? undefined : status),
     [status]
   )
+
+export const useRelations = () => useAsync<IssueRelation[]>(() => api.relations.list(), [])
 
 /**
  * Mutation companion to useAsync. Caller is expected to refresh() affected

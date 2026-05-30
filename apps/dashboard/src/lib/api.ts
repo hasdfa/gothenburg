@@ -15,6 +15,7 @@ import {
   type MergeProposal,
   type MergeProposalStatus,
   type Issue,
+  type IssueRelation,
   type IssueRelationType,
   type IssueResolvedRelation,
   type IssueStatus,
@@ -275,6 +276,10 @@ export const api = {
         `/plan-proposals/${id}/reject`,
         note ? { note } : undefined
       ),
+  },
+  relations: {
+    // All blocks-edges for the active company (board DAG visualization).
+    list: () => request<IssueRelation[]>("GET", "/relations"),
   },
   mergeProposals: {
     list: (status?: MergeProposalStatus) => {

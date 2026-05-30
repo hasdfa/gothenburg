@@ -36,6 +36,13 @@ export const issueRelationRepo = (db: DB) => ({
         .all(issueId, issueId) as any[]
     ).map(mapIssueRelation)
   },
+  listForCompany(companyId: string): IssueRelation[] {
+    return (
+      db
+        .prepare("SELECT * FROM issue_relations WHERE company_id = ? ORDER BY created_at")
+        .all(companyId) as any[]
+    ).map(mapIssueRelation)
+  },
   listResolved(issueId: string): IssueResolvedRelation[] {
     const rows = db
       .prepare(

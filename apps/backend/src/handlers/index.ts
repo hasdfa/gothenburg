@@ -1570,6 +1570,11 @@ export const registerHandlers = (
     sendJson(ctx.res, 200, { proposal: updated, reopened: reopenIds, orchestration })
   })
 
+  // All blocks-edges for the company (board renders the DAG from these).
+  router.get("/api/relations", (ctx) => {
+    sendJson(ctx.res, 200, repos.issueRelations.listForCompany(ctx.companyId))
+  })
+
   // ============ ACTIVITY ============
   router.get("/api/activity", (ctx) => {
     const targetType = ctx.query.get("targetType") ?? undefined

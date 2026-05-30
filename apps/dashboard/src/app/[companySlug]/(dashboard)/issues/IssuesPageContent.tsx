@@ -30,6 +30,7 @@ import {
   useLabels,
   useMutation,
   useProjects,
+  useRelations,
 } from "../../../../lib/hooks"
 import { ACTIVE_STATUSES, NUMBER_TO_STATUS } from "../../../../components/common/issueEnums"
 import { BulkActionBar } from "../../../../components/issues/BulkActionBar"
@@ -97,7 +98,24 @@ export function IssuesPageContent() {
   const { data: agents } = useAgents()
   const { data: projects } = useProjects()
   const { data: labels, refresh: refreshLabels } = useLabels()
+  const { data: relations } = useRelations()
   const all = issues ?? []
+
+  // Map each issue to the identifiers of the issues blocking it (stored edges
+  // are all `blocks`: source blocks target → target is blocked by source).
+  const blockedBy = useMemo(() => {
+    const byId = new Map(all.map((i) => [i.id, i]))
+    const map: Record<string, string[]> = {}
+    for (const rel of relations ?? []) {
+      if (rel.type !== "blocks") continue
+      const blocker = byId.get(rel.sourceIssueId)
+      // Only show a live block: a blocker that's still open. Once it's done or
+      // cancelled the edge no longer gates the card.
+      if (blocker && (blocker.status === "done" || blocker.status === "cancelled")) continue
+      ;(map[rel.targetIssueId] ??= []).push(blocker?.identifier ?? rel.sourceIssueId)
+    }
+    return map
+  }, [relations, all])
   const hasActiveFilters = issueFilterSignalKeys.some((key) => searchParams.has(key))
 
   const updateMutation = useMutation((args: { id: string; patch: Partial<Issue> }) =>
@@ -480,7 +498,7 @@ export function IssuesPageContent() {
           )}
         </div>
       ) : (
-        <IssueBoardView issues={all} agents={agents ?? []} onReorder={(status, ids) => void onReorder(status, ids)} />
+        <IssueBoardView issues={all} agents={agents ?? []} blockedBy={blockedBy} onReorder={(status, ids) => void onReorder(status, ids)} />
       )}
 
       <CreateIssueDialog

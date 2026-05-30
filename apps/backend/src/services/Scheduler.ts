@@ -64,13 +64,23 @@ export class Scheduler {
   private maxConcurrency: number
   private autoAdvanceReview: boolean
   private maxRetries: number
+  private maxRuns: number
   /** issueId → failed-run attempts so far (in-memory; resets on restart). */
   private retries = new Map<string, number>()
+  /** rootId → cumulative worker runs started for that orchestration. */
+  private runCounts = new Map<string, number>()
+  /** rootIds whose budget-cap escalation has already been logged (log once). */
+  private capLogged = new Set<string>()
   private timer: ReturnType<typeof setInterval> | null = null
 
   constructor(
     private repos: Repos,
-    opts: { maxConcurrency?: number; autoAdvanceReview?: boolean; maxRetries?: number } = {}
+    opts: {
+      maxConcurrency?: number
+      autoAdvanceReview?: boolean
+      maxRetries?: number
+      maxRuns?: number
+    } = {}
   ) {
     this.maxConcurrency = Math.max(1, opts.maxConcurrency ?? 4)
     // M1 has no human review/merge gate, so a completed card advances straight
@@ -80,6 +90,10 @@ export class Scheduler {
     // M5 failure policy: a failed card is retried this many times before being
     // escalated to the human board.
     this.maxRetries = Math.max(0, opts.maxRetries ?? 1)
+    // M5 budget: ACP doesn't surface tokens, so we cap cumulative worker runs
+    // per orchestration as a runaway backstop. Hitting it halts new starts and
+    // escalates to the human instead of silently looping.
+    this.maxRuns = Math.max(1, opts.maxRuns ?? 200)
   }
 
   /** Wire the production run-starter. Until called, ticks are no-ops. */
@@ -135,11 +149,20 @@ export class Scheduler {
     this.ticking.add(rootId)
     try {
       const startedRunIds: string[] = []
+      const used = this.runCounts.get(rootId) ?? 0
+      if (used >= this.maxRuns) {
+        this.logBudgetCap(companyId, rootId, used)
+        return startedRunIds
+      }
       let slots = this.maxConcurrency - this.inFlightCount(companyId, rootId)
       if (slots <= 0) return startedRunIds
 
       for (const card of this.findReady(companyId, rootId)) {
         if (slots <= 0) break
+        if (used + startedRunIds.length >= this.maxRuns) {
+          this.logBudgetCap(companyId, rootId, used + startedRunIds.length)
+          break
+        }
         // One worker per card in M1. Skip cards parked on the human board or
         // with no agent assignee — they can't auto-run.
         const worker = card.assigneeIds.find((id) => id !== BOARD_ASSIGNEE_ID)
@@ -150,10 +173,28 @@ export class Scheduler {
           slots--
         }
       }
+      if (startedRunIds.length > 0) this.runCounts.set(rootId, used + startedRunIds.length)
       return startedRunIds
     } finally {
       this.ticking.delete(rootId)
     }
+  }
+
+  /** Escalate (once) when an orchestration exhausts its run budget. */
+  private logBudgetCap(companyId: string, rootId: string, used: number): void {
+    if (this.capLogged.has(rootId)) return
+    this.capLogged.add(rootId)
+    const root = this.repos.issues.get(rootId)
+    this.repos.activity.create({
+      companyId,
+      actorId: "system",
+      actorType: "system",
+      actorName: "Scheduler",
+      action: `paused: run budget reached (${used}/${this.maxRuns}) — needs human review`,
+      targetType: "issue",
+      targetId: rootId,
+      targetName: root?.identifier ?? rootId,
+    })
   }
 
   /**

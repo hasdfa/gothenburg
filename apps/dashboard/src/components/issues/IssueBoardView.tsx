@@ -29,6 +29,8 @@ type Props = {
   issues: Issue[]
   agents: Agent[]
   onReorder: (status: IssueStatus, orderedIssueIds: string[]) => void
+  /** issueId → identifiers of the issues blocking it (DAG edges). */
+  blockedBy?: Record<string, string[]>
 }
 
 function statusFromColumnId(id: string): IssueStatus | null {
@@ -41,10 +43,12 @@ function BoardColumn({
   status,
   issues,
   agents,
+  blockedBy,
 }: {
   status: IssueStatus
   issues: Issue[]
   agents: Agent[]
+  blockedBy: Record<string, string[]>
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `column-${status}` })
   return (
@@ -56,7 +60,7 @@ function BoardColumn({
       <SortableContext items={issues.map((issue) => issue.id)} strategy={verticalListSortingStrategy}>
         <div className={styles.cardStack}>
           {issues.map((issue) => (
-            <BoardCard key={issue.id} issue={issue} agents={agents} />
+            <BoardCard key={issue.id} issue={issue} agents={agents} blockers={blockedBy[issue.id] ?? []} />
           ))}
           {issues.length === 0 && <div className={styles.emptyColumn}>Drop issues here</div>}
         </div>
@@ -65,7 +69,7 @@ function BoardColumn({
   )
 }
 
-function BoardCard({ issue, agents }: { issue: Issue; agents: Agent[] }) {
+function BoardCard({ issue, agents, blockers }: { issue: Issue; agents: Agent[]; blockers: string[] }) {
   const {
     attributes,
     listeners,
@@ -100,6 +104,12 @@ function BoardCard({ issue, agents }: { issue: Issue; agents: Agent[] }) {
             {issue.identifier}
           </Text>
           <StatusBadge status={issue.priority} type="priority" />
+          {blockers.length > 0 && (
+            <Badge size="1" color="orange" title={`Blocked by ${blockers.join(", ")}`}>
+              ⛓ blocked by {blockers.slice(0, 2).join(", ")}
+              {blockers.length > 2 ? ` +${blockers.length - 2}` : ""}
+            </Badge>
+          )}
           {issue.estimate != null && <Badge size="1" color="gray">{issue.estimate} pt</Badge>}
           {issue.dueDate && (
             <Badge size="1" color="gray">
@@ -130,7 +140,7 @@ function BoardCard({ issue, agents }: { issue: Issue; agents: Agent[] }) {
   )
 }
 
-export function IssueBoardView({ issues, agents, onReorder }: Props) {
+export function IssueBoardView({ issues, agents, onReorder, blockedBy = {} }: Props) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const sorted = [...issues].sort((a, b) => a.rank - b.rank || a.createdAt.localeCompare(b.createdAt))
   const byStatus = ACTIVE_STATUSES.reduce((acc, status) => {
@@ -173,7 +183,13 @@ export function IssueBoardView({ issues, agents, onReorder }: Props) {
     <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
       <div className={styles.board}>
         {ACTIVE_STATUSES.map((status) => (
-          <BoardColumn key={status} status={status} issues={byStatus[status]} agents={agents} />
+          <BoardColumn
+            key={status}
+            status={status}
+            issues={byStatus[status]}
+            agents={agents}
+            blockedBy={blockedBy}
+          />
         ))}
       </div>
     </DndContext>
