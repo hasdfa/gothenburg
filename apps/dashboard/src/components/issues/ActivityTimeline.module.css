@@ -1,0 +1,25 @@
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  border-left: 2px solid var(--gray-4);
+  padding-left: 14px;
+  margin-left: 6px;
+  position: relative;
+}
+
+.row:not(:last-child) {
+  padding-bottom: 10px;
+}
+
+.dot {
+  position: absolute;
+  left: -5px;
+  top: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gray-7);
+  border: 2px solid var(--color-background);
+}

@@ -10,8 +10,8 @@
     "lib": ["ES2022"],
     "sourceMap": true,
     "paths": {
-      "@gothenburg/protocol": ["./packages/protocol/src/index.ts"],
-      "@gothenburg/agent-runtime": ["./packages/agent-runtime/src/index.ts"]
+      "@gothenburg/mesa": ["./packages/mesa/src/index.ts"],
+      "@gothenburg/protocol": ["./packages/protocol/src/index.ts"]
     }
   }
 }

@@ -1,0 +1,15 @@
+.page {
+  max-width: 800px;
+}
+
+.proposal {
+  padding: 16px;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  row-gap: 8px;
+  column-gap: 16px;
+  align-items: start;
+}

@@ -1,0 +1,139 @@
+# Roadmap
+
+This document is honest about what's built, what's mocked, and what remains. It is the answer to "where do I plug in?" for any new contributor.
+
+## Status Legend
+
+- ✅ **Built** — works end-to-end, real data
+- 🟡 **Mocked** — UI exists, backend / live data does not
+- ⬜ **Planned** — not started
+
+## Phase 1: Foundation
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Monorepo (pnpm + Nx) | ✅ | `apps/`, `packages/protocol/` |
+| Shared schemas | ✅ | Effect Schema in `packages/protocol/src/paperclip.ts` |
+| Backend HTTP server | ✅ | Plain Node http + small router on port 3001 |
+| Dashboard scaffold | ✅ | Next.js 15 + Radix UI on port 5900 |
+| SQLite persistence | ✅ | better-sqlite3, schema in `apps/backend/src/db/schema.ts` |
+
+## Phase 2: Frontend Surfaces
+
+| Surface | Status | Notes |
+|---------|--------|-------|
+| Sidebar | ✅ | Live agents, projects, configurations, all wired to backend |
+| Dashboard | ✅ | Live agent cards, real run activity chart, recent activity |
+| Issues list | ✅ | List + Board toggle, search, create-issue dialog |
+| Issue detail | ✅ | Chat, Run/Cancel, properties, live SSE streaming |
+| Agents grid | ✅ | Hire-employee dialog with config picker |
+| Agent detail | ✅ | Tabs: Dashboard, Instructions, MCP Servers, Configuration, Runs |
+| Agent configurations | ✅ | List + create-from-registry dialog |
+| Org chart | ✅ | Hierarchy tree, status badges |
+| Costs | ✅ | Run/tool-call counts; honest "tokens not exposed by ACP" callout |
+| Goals | ✅ | Card list |
+| Routines | 🟡 | Page exists but content is placeholder |
+| Inbox | 🟡 | Page exists but content is placeholder |
+| Activity | 🟡 | Page exists but content is placeholder |
+| Settings | 🟡 | Page exists but content is placeholder |
+| Skills library | 🟡 | Page exists but content is placeholder |
+| Onboarding wizard | ⬜ | Spec'd, not implemented |
+| Run detail | ⬜ | Spec'd, not implemented |
+
+## Phase 3: Backend ✅
+
+The backend is implemented and serves the entire dashboard.
+
+| Module | Status | Notes |
+|--------|--------|-------|
+| Routes scaffolding | ✅ | `apps/backend/src/handlers/index.ts` registers every paperclip route |
+| Persistence | ✅ | SQLite via better-sqlite3, repos under `apps/backend/src/repos/` |
+| Validation | ✅ | Light per-handler (presence checks + ACP registry validation on configs) |
+| Activity feed | ✅ | Append-only entries written when runs start |
+| Daily run stats | ✅ | `/api/runs/stats/daily?days=N` aggregates by date |
+| SSE streaming | ✅ | `/api/runs/:runId/events` replays persisted events then tails live ones |
+| Authentication | ⬜ | No auth in MVP — single-instance localhost only |
+| Cost computation | ⬜ | ACP doesn't surface tokens; awaits instrumented adapter |
+
+## Phase 4: ACP Adapter ✅
+
+ACP integration is live; the dashboard can spawn real agents.
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Registry fetch + cache | ✅ | `services/AcpRegistry.ts` with 1h memory TTL + on-disk fallback |
+| Subprocess pool | ✅ | `services/AcpClientPool.ts` spawns `npx @agentclientprotocol/...` |
+| JSON-RPC bridge | ✅ | `initialize` → `session/new` → `session/prompt` → updates |
+| `session/update` ingestion | ✅ | Persists messages and tool calls; emits `RunEvent` to subscribers |
+| MCP server attachment | ✅ | Per-employee `McpServerRef` rows merged into `session/new` |
+| Tool scope enforcement | ⬜ | ACP doesn't pass tool calls through us; defer to v2 |
+| Permission prompts | ✅ | Auto-approved in MVP; human-in-the-loop is on the roadmap |
+| Binary distributions | ⬜ | npx only — binary downloads deferred |
+
+## Phase 5: Live UX ✅
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Live agent activity (real) | ✅ | Dashboard's running-agent card pulls real messages |
+| Live status dot updates | ✅ | Sidebar reacts to agent state via polled hooks |
+| Reply box (real) | ✅ | POSTs to `/api/issues/:id/messages` |
+| Run start | ✅ | Issue detail "▶ Run agent" button |
+| Run cancellation | ✅ | "Cancel run" button, sends `session/cancel` then SIGTERM |
+| Approval inbox | ⬜ | Pause-and-approve flow planned |
+
+## Phase 8: Autonomous Orchestration
+
+See [12-autonomous-orchestration.md](./12-autonomous-orchestration.md) (design) and [13-delivery-plan.md](./13-delivery-plan.md) (milestones).
+
+| Milestone | Status | Notes |
+|-----------|--------|-------|
+| M1 — Scheduler core | ✅ | **2026-05-30:** backend engine landed. `services/Scheduler.ts` finds ready (todo + unblocked) children, starts a worker per card up to a concurrency cap, and re-ticks on `pool.onSettled` so dependents auto-start; completed cards auto-advance `in_review → done` (no review gate yet). Routes `POST/GET /api/orchestrations`. Verified by `Scheduler.test.ts` (4 tests) + live endpoint smoke + **a full live run through the real ACP pool**: a diamond DAG `A → (B∥C) → D` executed end-to-end (real subprocess + JSON-RPC handshake + scheduler cascade), B and C ran in parallel, D joined after both. **Also verified with real LLM workers:** the local **Codex CLI via `@zed-industries/codex-acp`** executed `A → (B∥C)` end-to-end — real model calls (~16s for A), B and C in parallel, all `stop_reason: end_turn`, and the agents wrote real files (`A.txt`/`B.txt`/`C.txt`) into the run workspace. Fixed a real adapter bug along the way: `AcpClientPool` auto-approve hardcoded `optionId:"allow"`, which codex-acp treats as a denial (→ cancelled tool calls); now it echoes back an agent-offered allow option. |
+| M2 — Knowledge bridge (OpenViking) | ⬜ | Not started |
+| M3 — Decomposition + plan gate | ⬜ | Not started |
+| M4 — Aggregation + merge gate | ⬜ | Not started |
+| M5 — Robustness | ⬜ | Failure policy, budget cap, worktree isolation, DAG viz |
+
+## Phase 6: Polish & Power Users
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Keyboard shortcuts | ⬜ | `c` for new issue, `g i` for issues list, etc. |
+| Issue board view | 🟡 | Toggle exists, real board with drag-and-drop pending |
+| Issue filtering | ⬜ | Status / priority / assignee filters |
+| Saved views | ⬜ | "My open issues", etc. |
+| Org chart drag-to-reparent | ⬜ | v2 feature |
+| Webhooks | ⬜ | Outbound notifications |
+| Light mode | ⬜ | Currently dark only |
+
+## Phase 7: Multi-Tenant
+
+Currently single-company. Phase 7 makes it shareable.
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Multiple companies per user | ⬜ | Company switcher in sidebar header |
+| User accounts | ⬜ | Email/password or SSO |
+| Sharing companies | ⬜ | Invite team members |
+| Permissions model | ⬜ | Owner / member / viewer roles |
+| Audit log retention | ⬜ | Long-term storage and search |
+
+## Open Questions
+
+1. **Tokens & cost** — none of the major ACP agents surface tokens through the protocol today. We may need a wrapper agent that re-exports usage as part of `session/update`, or wait for an ACP extension RFC.
+2. **Persistence growth** — SQLite is fine for MVP; multi-tenant or long retention will push us to Postgres.
+3. **Streaming transport** — SSE works for one-way; if we want user-side interrupts mid-tool-call, we'll need WebSocket or an ACP `session/interrupt` extension.
+4. **Approvals UX** — auto-approving every permission prompt is unsafe in production. The Inbox page is the right home for these but the flow is unimplemented.
+5. **Cross-company collaboration** — out of scope for v1, but the protocol shouldn't paint us into a corner.
+6. **Binary distributions** — npx is fine for dev but slow on first use. v2 should support binary downloads with verification.
+
+## Where to Plug In
+
+- **Easiest** — fill in a 🟡 page (Inbox, Activity, Settings, Skills, Routines). Backend endpoints exist or are trivial to add.
+- **High-impact** — implement the approval inbox: when ACP sends `session/request_permission`, persist it as a pending approval and gate `sendResponse` on user click.
+- **Most fun** — add a wrapper adapter that injects token-counting MCP middleware so the costs page can show real dollar figures.
+
+In all cases:
+
+- Read `01-vision.md` first.
+- Stay inside the schemas in `packages/protocol/src/paperclip.ts`.
+- Update this roadmap when you land work, with a date and a brief note.

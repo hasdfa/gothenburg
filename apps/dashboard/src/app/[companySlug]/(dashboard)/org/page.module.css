@@ -1,0 +1,81 @@
+.page {
+  max-width: 100%;
+}
+
+.chartContainer {
+  width: 100%;
+  min-height: 500px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+  border-radius: 8px;
+  overflow: auto;
+  padding: 40px;
+}
+
+.chart {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+}
+
+.nodeContainer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.orgNode {
+  padding: 16px 20px;
+  background: var(--gray-3);
+  border: 1px solid var(--gray-5);
+  min-width: 160px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.orgNode:hover {
+  border-color: var(--iris-8);
+  background: var(--gray-4);
+}
+
+.adapter {
+  font-size: 10px;
+  text-align: center;
+}
+
+.connector {
+  width: 2px;
+  height: 24px;
+  background: var(--gray-6);
+}
+
+.childrenContainer {
+  display: flex;
+  gap: 24px;
+  position: relative;
+}
+
+.childrenContainer::before {
+  content: "";
+  position: absolute;
+  top: -24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 160px);
+  height: 2px;
+  background: var(--gray-6);
+}
+
+.childrenContainer > .nodeContainer::before {
+  content: "";
+  position: absolute;
+  top: -24px;
+  left: 50%;
+  width: 2px;
+  height: 24px;
+  background: var(--gray-6);
+}
+
+.childrenContainer > .nodeContainer {
+  position: relative;
+}

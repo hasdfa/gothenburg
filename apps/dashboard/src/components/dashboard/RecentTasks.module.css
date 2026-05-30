@@ -1,0 +1,35 @@
+.card {
+  padding: 16px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+}
+
+.taskList {
+  display: flex;
+  flex-direction: column;
+}
+
+.taskLink {
+  text-decoration: none;
+  color: inherit;
+}
+
+.taskItem {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--gray-4);
+}
+
+.taskItem:last-child {
+  border-bottom: none;
+}
+
+.taskLink:hover .taskItem {
+  background: var(--gray-3);
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border-radius: 6px;
+}
+
+.taskTitle {
+  color: var(--gray-12);
+}

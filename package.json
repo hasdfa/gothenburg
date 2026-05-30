@@ -4,7 +4,8 @@
   "scripts": {
     "dev:backend": "nx run backend:dev",
     "dev:dashboard": "nx run dashboard:dev",
-    "dev": "nx run-many -t dev",
+    "dev:mesa": "nx run @gothenburg/mesa-demo:dev",
+    "dev": "nx run-many -t dev --projects @gothenburg/backend,@gothenburg/dashboard",
     "build": "nx run-many -t build",
     "lint": "nx run-many -t lint"
   },

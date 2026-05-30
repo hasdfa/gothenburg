@@ -7,18 +7,21 @@
     "dev": "tsx watch src/main.ts",
     "build": "tsc --build",
     "start": "node dist/main.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@effect/platform": "^0.78.0",
-    "@effect/platform-node": "^0.73.0",
-    "@gothenburg/agent-runtime": "workspace:*",
     "@gothenburg/protocol": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@zed-industries/agent-client-protocol": "^0.4.5",
+    "better-sqlite3": "^12.9.0",
     "effect": "^3.14.0"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^25.6.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "vitest": "^3.2.4"
   }
 }

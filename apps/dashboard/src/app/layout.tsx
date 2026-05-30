@@ -1,11 +1,11 @@
 import type { Metadata } from "next"
 import { Theme } from "@radix-ui/themes"
-import { AppShell } from "@/components/layout/AppShell"
+import "@radix-ui/themes/styles.css"
 import "./globals.css"
 
 export const metadata: Metadata = {
-  title: "Gothenburg — AI Agent Dashboard",
-  description: "Manage AI agent tasks and projects",
+  title: "Paperclip",
+  description: "AI agent collaboration platform",
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -13,7 +13,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <body>
         <Theme appearance="dark" accentColor="iris" grayColor="slate" radius="medium" scaling="100%">
-          <AppShell>{children}</AppShell>
+          {children}
         </Theme>
       </body>
     </html>

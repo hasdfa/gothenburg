@@ -1,0 +1,271 @@
+/**
+ * Platform MCP server.
+ *
+ * Spawned per-run by the parent backend (see AcpClientPool.bridgeJsonRpc) and
+ * given the agent/issue identity via env. Talks stdio JSON-RPC with the ACP
+ * agent on one side, and HTTP with the parent backend on the other.
+ *
+ * Tools:
+ *   list_team           — names + roles of every agent in the company
+ *   read_issue          — title/description/recent messages for any issue
+ *   create_subissue     — child issue with optional assignees; auto-runs them
+ *   add_comment         — post a chat message; optionally route to a target agent
+ *   update_issue_status — explicit status transition (todo|in_progress|in_review)
+ *   propose_hire        — register a pending HireProposal awaiting human approval
+ */
+
+import { Server } from "@modelcontextprotocol/sdk/server/index.js"
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js"
+import { PAPERCLIP_COMPANY_HEADER } from "@gothenburg/protocol"
+
+const API_BASE = process.env.PAPERCLIP_API_BASE ?? "http://localhost:3001/api"
+const AGENT_ID = process.env.PAPERCLIP_AGENT_ID ?? ""
+const ISSUE_ID = process.env.PAPERCLIP_ISSUE_ID ?? ""
+const COMPANY_ID = process.env.PAPERCLIP_COMPANY_ID ?? ""
+
+if (!AGENT_ID) {
+  process.stderr.write("[paperclip-mcp] missing PAPERCLIP_AGENT_ID\n")
+  process.exit(1)
+}
+if (!COMPANY_ID) {
+  process.stderr.write("[paperclip-mcp] missing PAPERCLIP_COMPANY_ID\n")
+  process.exit(1)
+}
+
+const tools = [
+  {
+    name: "list_team",
+    description:
+      "List every employee in your company with their role, status, and reporting structure.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "read_issue",
+    description:
+      "Read another issue's current state and recent messages. Use to inspect work you've delegated or follow up on related items.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        issueId: {
+          type: "string",
+          description: "Issue id (e.g. 'iss_abc123') or identifier (e.g. 'AIR-2').",
+        },
+      },
+      required: ["issueId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "create_subissue",
+    description:
+      "Create a child issue under your current issue. If you set assigneeIds, those agents will auto-run on it. Use this to delegate work.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        description: { type: "string" },
+        priority: {
+          type: "string",
+          enum: ["critical", "high", "medium", "low"],
+        },
+        assigneeIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "Agent ids of the assignees. Pass an empty array to leave unassigned.",
+        },
+      },
+      required: ["title"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_comment",
+    description:
+      "Post a chat message to any issue. If you set targetAssigneeId to another agent, that agent will be added to the issue (if not already assigned) and immediately triggered to engage with the comment.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        issueId: { type: "string", description: "Issue id or identifier (default: current issue)." },
+        content: { type: "string" },
+        targetAssigneeId: { type: "string", description: "Agent id, or 'human-board' to address Board." },
+      },
+      required: ["content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_issue_status",
+    description:
+      "Change the status of an issue. Allowed: todo, in_progress, in_review. Marking 'done' is a human-only action.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        issueId: { type: "string" },
+        status: { type: "string", enum: ["todo", "in_progress", "in_review"] },
+      },
+      required: ["status"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_hire",
+    description:
+      "Propose hiring a new employee. Creates a pending proposal; a human reviewer will approve or reject. Reference an existing agentConfigurationId from the team snapshot.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        role: { type: "string" },
+        rolePrompt: { type: "string", description: "System prompt for the new agent." },
+        agentConfigurationId: { type: "string" },
+        reportsTo: { type: "string", description: "Optional manager agent id." },
+        rationale: { type: "string", description: "Why this hire matters right now." },
+      },
+      required: ["name", "role", "agentConfigurationId", "rationale"],
+      additionalProperties: false,
+    },
+  },
+]
+
+const apiCall = async (
+  method: string,
+  path: string,
+  body?: unknown
+): Promise<unknown> => {
+  const headers: Record<string, string> = { [PAPERCLIP_COMPANY_HEADER]: COMPANY_ID }
+  if (body) headers["Content-Type"] = "application/json"
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const text = await response.text()
+  if (!response.ok) {
+    throw new Error(`${method} ${path} → ${response.status}: ${text || response.statusText}`)
+  }
+  if (!text) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+const ok = (payload: unknown) => ({
+  content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+})
+
+const fail = (message: string) => ({
+  isError: true,
+  content: [{ type: "text" as const, text: message }],
+})
+
+const handleCall = async (
+  name: string,
+  args: Record<string, unknown>
+): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> => {
+  switch (name) {
+    case "list_team": {
+      const agents = await apiCall("GET", "/agents")
+      const compact = (Array.isArray(agents) ? agents : []).map((a: any) => ({
+        id: a.id,
+        name: a.name,
+        role: a.role,
+        status: a.status,
+        reportsTo: a.reportsTo,
+        self: a.id === AGENT_ID,
+      }))
+      return ok(compact)
+    }
+    case "read_issue": {
+      const id = String(args.issueId)
+      const issue = await apiCall("GET", `/issues/${encodeURIComponent(id)}`)
+      const messages = await apiCall("GET", `/issues/${encodeURIComponent(id)}/messages`)
+      return ok({
+        issue,
+        recentMessages: Array.isArray(messages)
+          ? messages.slice(-5).map((m: any) => ({
+              author: m.authorId,
+              authorType: m.authorType,
+              content: m.content?.slice(0, 500) ?? "",
+              createdAt: m.createdAt,
+            }))
+          : [],
+      })
+    }
+    case "create_subissue": {
+      const created = await apiCall("POST", "/issues", {
+        title: args.title,
+        description: args.description ?? "",
+        priority: args.priority ?? "medium",
+        status: "todo",
+        parentId: ISSUE_ID || null,
+        assigneeIds: Array.isArray(args.assigneeIds) ? args.assigneeIds : [],
+      })
+      return ok(created)
+    }
+    case "add_comment": {
+      const targetIssue = (args.issueId as string | undefined) ?? ISSUE_ID
+      if (!targetIssue) return fail("issueId required (no current issue in context)")
+      const created = await apiCall(
+        "POST",
+        `/issues/${encodeURIComponent(targetIssue)}/messages`,
+        {
+          authorId: AGENT_ID,
+          authorType: "agent",
+          content: args.content,
+          targetAssigneeId: args.targetAssigneeId ?? null,
+        }
+      )
+      return ok(created)
+    }
+    case "update_issue_status": {
+      const targetIssue = (args.issueId as string | undefined) ?? ISSUE_ID
+      if (!targetIssue) return fail("issueId required (no current issue in context)")
+      const updated = await apiCall(
+        "PATCH",
+        `/issues/${encodeURIComponent(targetIssue)}`,
+        { status: args.status }
+      )
+      return ok(updated)
+    }
+    case "propose_hire": {
+      const created = await apiCall("POST", "/hire-proposals", {
+        proposedByAgentId: AGENT_ID,
+        name: args.name,
+        role: args.role,
+        rolePrompt: args.rolePrompt ?? "",
+        agentConfigurationId: args.agentConfigurationId,
+        reportsTo: args.reportsTo ?? null,
+        rationale: args.rationale,
+      })
+      return ok(created)
+    }
+    default:
+      return fail(`unknown tool: ${name}`)
+  }
+}
+
+const server = new Server(
+  { name: "paperclip", version: "0.1.0" },
+  { capabilities: { tools: {} } }
+)
+
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }))
+
+server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  const name = request.params.name
+  const args = (request.params.arguments ?? {}) as Record<string, unknown>
+  try {
+    return await handleCall(name, args)
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : String(err))
+  }
+})
+
+const transport = new StdioServerTransport()
+await server.connect(transport)

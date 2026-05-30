@@ -1,0 +1,51 @@
+.card {
+  padding: 16px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+}
+
+.activityList {
+  display: flex;
+  flex-direction: column;
+}
+
+.activityItem {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--gray-4);
+}
+
+.activityItem:last-child {
+  border-bottom: none;
+}
+
+.activityLink {
+  text-decoration: none;
+  color: inherit;
+  display: block;
+}
+
+.activityLink:hover .activityItem {
+  background: var(--gray-3);
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border-radius: 6px;
+}
+
+.actorAvatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--gray-5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--gray-12);
+  flex-shrink: 0;
+}
+
+.activityContent {
+  flex: 1;
+  min-width: 0;
+}
