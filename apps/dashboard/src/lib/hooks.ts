@@ -9,6 +9,8 @@ import type {
   DailyRunStats,
   HireProposal,
   HireProposalStatus,
+  PlanProposal,
+  PlanProposalStatus,
   Issue,
   IssueResolvedRelation,
   Message,
@@ -123,6 +125,12 @@ export const useAcpRegistry = () => useAsync(() => api.acp.registry())
 export const useHireProposals = (status: HireProposalStatus | "all" = "pending") =>
   useAsync<HireProposal[]>(
     () => api.hireProposals.list(status === "all" ? undefined : status),
+    [status]
+  )
+
+export const usePlanProposals = (status: PlanProposalStatus | "all" = "pending") =>
+  useAsync<PlanProposal[]>(
+    () => api.planProposals.list(status === "all" ? undefined : status),
     [status]
   )
 

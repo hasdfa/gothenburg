@@ -54,6 +54,16 @@ const buildTeamSnapshot = (
 }
 import type { IssueListFilter } from "../repos/issues.js"
 
+/** Instruction handed to an orchestrator agent to decompose (not execute) an issue. */
+const DECOMPOSE_PROMPT =
+  "You are the orchestrator for this objective. Break it into 2–6 concrete sub-tasks. " +
+  "For each sub-task give a short title and a one-line description, and (when sensible) assign it to a " +
+  "teammate from the team snapshot using their agent id as suggestedAssigneeId. Capture dependencies as " +
+  "edges: if sub-task X must finish before sub-task Y can start, add an edge {fromIndex: X, toIndex: Y}. " +
+  "Sub-tasks with no incoming edge run in parallel, so only add edges that are truly required. " +
+  "Call the propose_plan tool exactly once with your nodes and edges, then stop. " +
+  "Do NOT implement any of the work yourself — your only job is to propose the plan for human approval."
+
 export type HandlerHooks = {
   /** Called after companies CRUD mutates the company list. */
   onCompaniesChanged?: () => void
@@ -1217,6 +1227,206 @@ export const registerHandlers = (
     sendJson(ctx.res, 200, updated)
   })
 
+  // ============ PLAN PROPOSALS (autonomous decomposition) ============
+  // Validate the structural integrity of a proposed plan: at least one node,
+  // every node titled, every edge in-range and not a self-loop.
+  const validatePlanShape = (
+    nodes: unknown,
+    edges: unknown
+  ): { ok: true; nodes: any[]; edges: any[] } | { ok: false; message: string } => {
+    if (!Array.isArray(nodes) || nodes.length === 0) {
+      return { ok: false, message: "nodes must be a non-empty array" }
+    }
+    if (nodes.length > 25) {
+      return { ok: false, message: "plan exceeds the 25-node ceiling" }
+    }
+    for (const n of nodes) {
+      if (!n || typeof n.title !== "string" || n.title.trim().length === 0) {
+        return { ok: false, message: "every node needs a non-empty title" }
+      }
+    }
+    const edgeList = Array.isArray(edges) ? edges : []
+    for (const e of edgeList) {
+      const from = e?.fromIndex
+      const to = e?.toIndex
+      if (
+        !Number.isInteger(from) ||
+        !Number.isInteger(to) ||
+        from < 0 ||
+        to < 0 ||
+        from >= nodes.length ||
+        to >= nodes.length
+      ) {
+        return { ok: false, message: `edge index out of range: ${JSON.stringify(e)}` }
+      }
+      if (from === to) return { ok: false, message: "an edge cannot block itself" }
+    }
+    return { ok: true, nodes, edges: edgeList }
+  }
+
+  router.get("/api/plan-proposals", (ctx) => {
+    const status = ctx.query.get("status") as "pending" | "approved" | "rejected" | null
+    const rootIssueId = ctx.query.get("rootIssueId") ?? undefined
+    sendJson(
+      ctx.res,
+      200,
+      repos.planProposals.list(ctx.companyId, { status: status ?? undefined, rootIssueId })
+    )
+  })
+
+  router.get("/api/plan-proposals/:proposalId", (ctx) => {
+    const proposal = findOwned(ctx, repos.planProposals.get(ctx.params.proposalId), "proposal")
+    if (!proposal) return
+    sendJson(ctx.res, 200, proposal)
+  })
+
+  router.post("/api/plan-proposals", async (ctx) => {
+    const body = await ctx.body()
+    const rootRef = body?.rootIssueId
+    if (!rootRef || typeof rootRef !== "string") {
+      return sendError(ctx.res, 400, "validation_failed", "rootIssueId required")
+    }
+    try {
+      const root = requireOwned(repos.issues.resolve(rootRef), ctx.companyId, "root issue")
+      const shape = validatePlanShape(body?.nodes, body?.edges)
+      if (!shape.ok) return sendError(ctx.res, 400, "validation_failed", shape.message)
+
+      const proposer = body.proposedByAgentId ? repos.agents.get(body.proposedByAgentId) : null
+      if (proposer) requireSameCompany(proposer, ctx.companyId, `proposer agent ${body.proposedByAgentId}`)
+
+      const created = repos.planProposals.create({
+        companyId: ctx.companyId,
+        rootIssueId: root.id,
+        proposedByAgentId: proposer?.id ?? null,
+        nodes: shape.nodes.map((n: any) => ({
+          title: String(n.title),
+          description: typeof n.description === "string" ? n.description : undefined,
+          suggestedAssigneeId:
+            typeof n.suggestedAssigneeId === "string" ? n.suggestedAssigneeId : null,
+        })),
+        edges: shape.edges.map((e: any) => ({ fromIndex: e.fromIndex, toIndex: e.toIndex })),
+        rationale: typeof body.rationale === "string" ? body.rationale : null,
+      })
+      if (proposer) {
+        repos.activity.create({
+          companyId: ctx.companyId,
+          actorId: proposer.id,
+          actorType: "agent",
+          actorName: proposer.name,
+          action: `proposed a ${created.nodes.length}-step plan for`,
+          targetType: "issue",
+          targetId: root.id,
+          targetName: root.identifier,
+        })
+      }
+      sendJson(ctx.res, 201, created)
+    } catch (err) {
+      if (!handleHttpError(ctx, err)) throw err
+    }
+  })
+
+  router.post("/api/plan-proposals/:proposalId/approve", (ctx) => {
+    const proposal = findOwned(ctx, repos.planProposals.get(ctx.params.proposalId), "proposal")
+    if (!proposal) return
+    if (proposal.status !== "pending") {
+      return sendError(ctx.res, 400, "invalid_state", `proposal is already ${proposal.status}`)
+    }
+    const root = repos.issues.get(proposal.rootIssueId)
+    if (!root) return sendError(ctx.res, 404, "not_found", "root issue no longer exists")
+
+    // Fan out through the repos directly (NOT the HTTP create path) so the
+    // create-time auto-run never fires — the Scheduler is the sole authority on
+    // which card runs when, gated by the blocks edges we add below.
+    const createdIssues = proposal.nodes.map((node) => {
+      const assignee =
+        node.suggestedAssigneeId && repos.agents.get(node.suggestedAssigneeId)?.companyId === ctx.companyId
+          ? [node.suggestedAssigneeId]
+          : []
+      return repos.issues.create({
+        companyId: ctx.companyId,
+        title: node.title,
+        description: node.description ?? "",
+        status: "todo",
+        parentId: root.id,
+        assigneeIds: assignee,
+      })
+    })
+    for (const edge of proposal.edges) {
+      repos.issueRelations.create(
+        ctx.companyId,
+        createdIssues[edge.fromIndex].id,
+        createdIssues[edge.toIndex].id,
+        "blocks"
+      )
+    }
+    if (root.status !== "in_progress" && !repos.issues.isTerminal(root)) {
+      repos.issues.update(root.id, { status: "in_progress" })
+    }
+    const updated = repos.planProposals.setStatus(proposal.id, "approved", BOARD_ASSIGNEE_ID)
+    repos.activity.create({
+      companyId: ctx.companyId,
+      actorId: BOARD_ASSIGNEE_ID,
+      actorType: "human",
+      actorName: "Board",
+      action: `approved a ${proposal.nodes.length}-step plan for`,
+      targetType: "issue",
+      targetId: root.id,
+      targetName: root.identifier,
+    })
+    // Kick off execution: the scheduler picks up the unblocked roots of the DAG.
+    const orchestration = hooks.scheduler?.start(ctx.companyId, root.id) ?? null
+    sendJson(ctx.res, 200, { proposal: updated, issues: createdIssues, orchestration })
+  })
+
+  router.post("/api/plan-proposals/:proposalId/reject", async (ctx) => {
+    const body = await ctx.body()
+    const proposal = findOwned(ctx, repos.planProposals.get(ctx.params.proposalId), "proposal")
+    if (!proposal) return
+    if (proposal.status !== "pending") {
+      return sendError(ctx.res, 400, "invalid_state", `proposal is already ${proposal.status}`)
+    }
+    const note = typeof body?.note === "string" ? body.note : null
+    const updated = repos.planProposals.setStatus(proposal.id, "rejected", BOARD_ASSIGNEE_ID, note)
+    const root = repos.issues.get(proposal.rootIssueId)
+    repos.activity.create({
+      companyId: ctx.companyId,
+      actorId: BOARD_ASSIGNEE_ID,
+      actorType: "human",
+      actorName: "Board",
+      action: "rejected the proposed plan for",
+      targetType: "issue",
+      targetId: proposal.rootIssueId,
+      targetName: root?.identifier ?? proposal.rootIssueId,
+    })
+
+    // Re-decompose: if the human left feedback, kick the orchestrator to try
+    // again with that note woven in — bounded by an attempt ceiling so a
+    // perpetually-rejected plan can't loop forever. Attempts = total proposals
+    // ever made for this root.
+    const MAX_DECOMPOSE_ATTEMPTS = 3
+    const attempts = repos.planProposals.list(ctx.companyId, {
+      rootIssueId: proposal.rootIssueId,
+    }).length
+    let redecomposeRun: string | null = null
+    if (note && proposal.proposedByAgentId && root && attempts < MAX_DECOMPOSE_ATTEMPTS) {
+      const reprompt =
+        DECOMPOSE_PROMPT +
+        `\n\nYour previous plan was REJECTED with this feedback: "${note}". ` +
+        "Produce a revised plan that addresses it, then call propose_plan again."
+      const r = tryStartRun(ctx.companyId, proposal.proposedByAgentId, root.id, {
+        prompt: reprompt,
+        trigger: "manual",
+      })
+      if (r.ok) redecomposeRun = r.run.id
+    }
+    sendJson(ctx.res, 200, {
+      proposal: updated,
+      redecomposeRun,
+      attempts,
+      attemptCeiling: MAX_DECOMPOSE_ATTEMPTS,
+    })
+  })
+
   // ============ ACTIVITY ============
   router.get("/api/activity", (ctx) => {
     const targetType = ctx.query.get("targetType") ?? undefined
@@ -1373,6 +1583,36 @@ export const registerHandlers = (
       const root = repos.issues.resolve(ctx.params.rootId)
       if (!findOwned(ctx, root, "issue")) return
       sendJson(ctx.res, 200, scheduler.status(ctx.companyId, root!.id))
+    })
+
+    // Kick off a decomposition run: the orchestrator agent works the root issue
+    // under the DECOMPOSE_PROMPT and calls propose_plan, producing a pending
+    // PlanProposal for human approval. The orchestrator is the root's agent
+    // assignee unless `agentId` is given explicitly.
+    router.post("/api/orchestrations/:rootId/plan", async (ctx) => {
+      const body = await ctx.body()
+      const root = repos.issues.resolve(ctx.params.rootId)
+      if (!findOwned(ctx, root, "issue")) return
+      const explicit = typeof body?.agentId === "string" ? body.agentId : null
+      const orchestrator =
+        explicit ?? root!.assigneeIds.find((a) => a !== BOARD_ASSIGNEE_ID) ?? null
+      if (!orchestrator) {
+        return sendError(
+          ctx.res,
+          400,
+          "no_orchestrator",
+          "root issue has no agent assignee to decompose it; pass agentId"
+        )
+      }
+      const result = tryStartRun(ctx.companyId, orchestrator, root!.id, {
+        prompt: typeof body?.prompt === "string" ? body.prompt : DECOMPOSE_PROMPT,
+        trigger: "manual",
+      })
+      if (!result.ok) {
+        const status = result.code === "not_found" ? 404 : 400
+        return sendError(ctx.res, status, result.code, result.message)
+      }
+      sendJson(ctx.res, 202, { run: result.run })
     })
   }
 }

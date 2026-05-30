@@ -10,6 +10,8 @@ import {
   type Goal,
   type HireProposal,
   type HireProposalStatus,
+  type PlanProposal,
+  type PlanProposalStatus,
   type Issue,
   type IssueRelationType,
   type IssueResolvedRelation,
@@ -254,5 +256,22 @@ export const api = {
         `/hire-proposals/${id}/approve`
       ),
     reject: (id: string) => request<HireProposal>("POST", `/hire-proposals/${id}/reject`),
+  },
+  planProposals: {
+    list: (status?: PlanProposalStatus) => {
+      const qs = status ? `?status=${status}` : ""
+      return request<PlanProposal[]>("GET", `/plan-proposals${qs}`)
+    },
+    approve: (id: string) =>
+      request<{ proposal: PlanProposal; issues: Issue[]; orchestration: unknown }>(
+        "POST",
+        `/plan-proposals/${id}/approve`
+      ),
+    reject: (id: string, note?: string) =>
+      request<{ proposal: PlanProposal; redecomposeRun: string | null }>(
+        "POST",
+        `/plan-proposals/${id}/reject`,
+        note ? { note } : undefined
+      ),
   },
 }

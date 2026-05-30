@@ -9,6 +9,7 @@ import { issueRelationRepo } from "../repos/issueRelations.js"
 import { issueRepo } from "../repos/issues.js"
 import { mcpServerRepo } from "../repos/mcpServers.js"
 import { messageRepo } from "../repos/messages.js"
+import { planProposalRepo } from "../repos/planProposals.js"
 import { projectRepo } from "../repos/projects.js"
 import { runRepo } from "../repos/runs.js"
 
@@ -25,6 +26,7 @@ export const buildRepos = (db: DB) => ({
   runs: runRepo(db),
   activity: activityRepo(db),
   hireProposals: hireProposalRepo(db),
+  planProposals: planProposalRepo(db),
 })
 
 export type Repos = ReturnType<typeof buildRepos>

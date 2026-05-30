@@ -112,6 +112,49 @@ const tools = [
     },
   },
   {
+    name: "propose_plan",
+    description:
+      "Decompose your current issue into a plan of sub-tasks for human approval. " +
+      "Provide `nodes` (each a sub-task with a title, optional description, and optional " +
+      "suggestedAssigneeId from the team snapshot) and `edges` (dependencies: each {fromIndex, toIndex} " +
+      "means node fromIndex must finish before node toIndex starts — index into your nodes array). " +
+      "Independent nodes (no incoming edge) run in parallel. Do NOT do the work yourself; just propose " +
+      "the plan. A human approves it, then the platform creates the sub-issues and runs them.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        nodes: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              description: { type: "string" },
+              suggestedAssigneeId: { type: "string", description: "Agent id, or omit to leave unassigned." },
+            },
+            required: ["title"],
+            additionalProperties: false,
+          },
+        },
+        edges: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              fromIndex: { type: "number" },
+              toIndex: { type: "number" },
+            },
+            required: ["fromIndex", "toIndex"],
+            additionalProperties: false,
+          },
+        },
+        rationale: { type: "string", description: "Brief note on the decomposition approach." },
+      },
+      required: ["nodes"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "propose_hire",
     description:
       "Propose hiring a new employee. Creates a pending proposal; a human reviewer will approve or reject. Reference an existing agentConfigurationId from the team snapshot.",
@@ -232,6 +275,17 @@ const handleCall = async (
         { status: args.status }
       )
       return ok(updated)
+    }
+    case "propose_plan": {
+      if (!ISSUE_ID) return fail("no current issue in context to decompose")
+      const created = await apiCall("POST", "/plan-proposals", {
+        rootIssueId: ISSUE_ID,
+        proposedByAgentId: AGENT_ID,
+        nodes: Array.isArray(args.nodes) ? args.nodes : [],
+        edges: Array.isArray(args.edges) ? args.edges : [],
+        rationale: args.rationale ?? null,
+      })
+      return ok(created)
     }
     case "propose_hire": {
       const created = await apiCall("POST", "/hire-proposals", {

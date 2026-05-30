@@ -10,15 +10,159 @@ import {
   SegmentedControl,
   Text,
 } from "@radix-ui/themes"
-import { useAgents, useAgentConfigurations, useHireProposals } from "../../../../lib/hooks"
+import {
+  useAgents,
+  useAgentConfigurations,
+  useHireProposals,
+  usePlanProposals,
+} from "../../../../lib/hooks"
 import { api } from "../../../../lib/api"
-import type { HireProposalStatus } from "@gothenburg/protocol"
+import type { HireProposalStatus, PlanProposal } from "@gothenburg/protocol"
 import styles from "./page.module.css"
 
 type Tab = HireProposalStatus | "all"
 
+/** Resolve, per node, the list of node indices that block it (incoming edges). */
+function blockedByMap(proposal: PlanProposal): Map<number, number[]> {
+  const map = new Map<number, number[]>()
+  for (const e of proposal.edges) {
+    const arr = map.get(e.toIndex) ?? []
+    arr.push(e.fromIndex)
+    map.set(e.toIndex, arr)
+  }
+  return map
+}
+
+function PlanProposalCard({
+  proposal,
+  agentName,
+  onDone,
+}: {
+  proposal: PlanProposal
+  agentName: (id: string | null) => string
+  onDone: () => void
+}) {
+  const [acting, setActing] = useState(false)
+  const [note, setNote] = useState("")
+  const isPending = proposal.status === "pending"
+  const blockedBy = useMemo(() => blockedByMap(proposal), [proposal])
+
+  const approve = async () => {
+    setActing(true)
+    try {
+      await api.planProposals.approve(proposal.id)
+      onDone()
+    } finally {
+      setActing(false)
+    }
+  }
+  const reject = async () => {
+    setActing(true)
+    try {
+      await api.planProposals.reject(proposal.id, note.trim() || undefined)
+      onDone()
+    } finally {
+      setActing(false)
+    }
+  }
+
+  return (
+    <Card className={styles.proposal}>
+      <Flex direction="column" gap="3">
+        <Flex justify="between" align="center">
+          <Flex gap="2" align="center">
+            <Text size="2" weight="medium">
+              Plan proposal
+            </Text>
+            <Text size="1" color="gray">
+              {proposal.nodes.length} steps · proposed by {agentName(proposal.proposedByAgentId)} ·{" "}
+              {new Date(proposal.createdAt).toLocaleString()}
+            </Text>
+          </Flex>
+          <Badge
+            color={
+              proposal.status === "pending"
+                ? "blue"
+                : proposal.status === "approved"
+                ? "green"
+                : "red"
+            }
+          >
+            {proposal.status}
+          </Badge>
+        </Flex>
+
+        {proposal.rationale && (
+          <Text size="2" color="gray" style={{ whiteSpace: "pre-wrap" }}>
+            {proposal.rationale}
+          </Text>
+        )}
+
+        <div>
+          {proposal.nodes.map((node, i) => {
+            const deps = blockedBy.get(i) ?? []
+            return (
+              <div key={i} className={styles.planNode}>
+                <span className={styles.nodeIndex}>{i}</span>
+                <Flex direction="column" gap="1" style={{ flex: 1 }}>
+                  <Text size="2" weight="medium">
+                    {node.title}
+                  </Text>
+                  {node.description && (
+                    <Text size="1" color="gray">
+                      {node.description}
+                    </Text>
+                  )}
+                  <Flex gap="2" align="center" wrap="wrap">
+                    <Badge variant="soft" color="gray">
+                      {agentName(node.suggestedAssigneeId)}
+                    </Badge>
+                    {deps.length === 0 ? (
+                      <Badge variant="soft" color="green">
+                        runs immediately
+                      </Badge>
+                    ) : (
+                      <Badge variant="soft" color="orange">
+                        blocked by {deps.map((d) => `#${d}`).join(", ")}
+                      </Badge>
+                    )}
+                  </Flex>
+                </Flex>
+              </div>
+            )
+          })}
+        </div>
+
+        {proposal.status === "rejected" && proposal.rejectionNote && (
+          <Text size="1" color="red">
+            Rejected: {proposal.rejectionNote}
+          </Text>
+        )}
+
+        {isPending && (
+          <div className={styles.rejectRow}>
+            <input
+              placeholder="Optional feedback (triggers a revised plan)…"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              disabled={acting}
+            />
+            <Button variant="soft" color="red" onClick={reject} disabled={acting}>
+              Reject
+            </Button>
+            <Button onClick={approve} disabled={acting}>
+              Approve &amp; Run
+            </Button>
+          </div>
+        )}
+      </Flex>
+    </Card>
+  )
+}
+
 export default function InboxPage() {
   const [tab, setTab] = useState<Tab>("pending")
+  const { data: plans, refresh: refreshPlans, loading: plansLoading } = usePlanProposals(tab)
   const { data: proposals, refresh, loading } = useHireProposals(tab)
   const { data: agents } = useAgents()
   const { data: configs } = useAgentConfigurations()
@@ -54,7 +198,9 @@ export default function InboxPage() {
     }
   }
 
-  const list = proposals ?? []
+  const hireList = proposals ?? []
+  const planList = plans ?? []
+  const nothing = !loading && !plansLoading && hireList.length === 0 && planList.length === 0
 
   return (
     <div className={styles.page}>
@@ -68,26 +214,43 @@ export default function InboxPage() {
         </SegmentedControl.Root>
       </Flex>
 
-      {loading && list.length === 0 && (
-        <Text size="2" color="gray">
-          Loading proposals…
-        </Text>
-      )}
-
-      {!loading && list.length === 0 && (
+      {nothing && (
         <Card>
           <Flex direction="column" align="center" gap="2" py="8">
             <Text size="2" color="gray">
               {tab === "pending"
-                ? "No pending proposals — your agents haven't asked for any new hires."
-                : `No ${tab === "all" ? "" : tab + " "}proposals.`}
+                ? "Nothing waiting on you — no plans or hires to review."
+                : `No ${tab === "all" ? "" : tab + " "}items.`}
             </Text>
           </Flex>
         </Card>
       )}
 
+      {planList.length > 0 && (
+        <>
+          <Text size="1" color="gray" className={styles.sectionLabel} mb="2" as="div">
+            Plan proposals
+          </Text>
+          <Flex direction="column" gap="3" mb="5">
+            {planList.map((p) => (
+              <PlanProposalCard
+                key={p.id}
+                proposal={p}
+                agentName={agentName}
+                onDone={refreshPlans}
+              />
+            ))}
+          </Flex>
+        </>
+      )}
+
+      {hireList.length > 0 && (
+        <Text size="1" color="gray" className={styles.sectionLabel} mb="2" as="div">
+          Hire proposals
+        </Text>
+      )}
       <Flex direction="column" gap="3">
-        {list.map((p) => {
+        {hireList.map((p) => {
           const isPending = p.status === "pending"
           return (
             <Card key={p.id} className={styles.proposal}>
@@ -170,7 +333,7 @@ export default function InboxPage() {
                       Reject
                     </Button>
                     <Button onClick={() => onApprove(p.id)} disabled={actingId === p.id}>
-                      Approve & Hire
+                      Approve &amp; Hire
                     </Button>
                   </Flex>
                 )}

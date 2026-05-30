@@ -13,6 +13,9 @@ import type {
   Run,
   ToolCall,
   ActivityEntry,
+  PlanProposal,
+  PlanNode,
+  PlanEdge,
 } from "@gothenburg/protocol"
 
 const safeParse = <T>(json: string, fallback: T): T => {
@@ -168,6 +171,21 @@ export const mapRun = (row: any): Run => ({
   endedAt: row.ended_at,
   toolCallCount: row.tool_call_count,
   errorMessage: row.error_message,
+})
+
+export const mapPlanProposal = (row: any): PlanProposal => ({
+  id: row.id,
+  companyId: row.company_id,
+  rootIssueId: row.root_issue_id,
+  proposedByAgentId: row.proposed_by_agent_id,
+  nodes: safeParse<PlanNode[]>(row.nodes_json, []),
+  edges: safeParse<PlanEdge[]>(row.edges_json, []),
+  rationale: row.rationale,
+  status: row.status,
+  rejectionNote: row.rejection_note,
+  createdAt: row.created_at,
+  decidedAt: row.decided_at,
+  decidedBy: row.decided_by,
 })
 
 export const mapHireProposal = (row: any): HireProposal => ({

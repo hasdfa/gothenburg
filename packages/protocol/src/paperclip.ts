@@ -354,6 +354,47 @@ export const HireProposal = Schema.Struct({
 })
 export type HireProposal = typeof HireProposal.Type
 
+// ============ PLAN PROPOSALS (autonomous decomposition) ============
+
+export const PlanProposalStatus = Schema.Literal("pending", "approved", "rejected")
+export type PlanProposalStatus = typeof PlanProposalStatus.Type
+
+/** One proposed sub-task. `suggestedAssigneeId` is an agent id (or null). */
+export const PlanNode = Schema.Struct({
+  title: Schema.String,
+  description: Schema.optional(Schema.String),
+  suggestedAssigneeId: Schema.NullOr(Schema.String),
+})
+export type PlanNode = typeof PlanNode.Type
+
+/** A dependency edge: node `fromIndex` blocks node `toIndex` (indices into `nodes`). */
+export const PlanEdge = Schema.Struct({
+  fromIndex: Schema.Number,
+  toIndex: Schema.Number,
+})
+export type PlanEdge = typeof PlanEdge.Type
+
+/**
+ * A decomposition an orchestrator agent proposes for a root issue. The human
+ * approves or rejects it in the Inbox; on approval the platform fans the nodes
+ * out into child issues + `blocks` edges and the Scheduler executes them.
+ */
+export const PlanProposal = Schema.Struct({
+  id: Schema.String,
+  companyId: Schema.String,
+  rootIssueId: Schema.String,
+  proposedByAgentId: Schema.NullOr(Schema.String),
+  nodes: Schema.Array(PlanNode),
+  edges: Schema.Array(PlanEdge),
+  rationale: Schema.NullOr(Schema.String),
+  status: PlanProposalStatus,
+  rejectionNote: Schema.NullOr(Schema.String),
+  createdAt: Schema.String,
+  decidedAt: Schema.NullOr(Schema.String),
+  decidedBy: Schema.NullOr(Schema.String),
+})
+export type PlanProposal = typeof PlanProposal.Type
+
 // ============ GOALS ============
 
 export const Goal = Schema.Struct({
