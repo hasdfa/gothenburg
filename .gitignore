@@ -3,7 +3,8 @@ dist
 .nx
 *.tsbuildinfo
 .next
-.env.local
+.env
+.env.*
 *.db
 .claude/
 .context/

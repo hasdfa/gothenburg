@@ -33,6 +33,11 @@ const API_KEY = process.env.VIKING_API_KEY ?? ""
 // lives under it.
 const RAW_PREFIX = process.env.VIKING_PROJECT_PREFIX ?? "viking://resources/default/"
 const PREFIX = RAW_PREFIX.endsWith("/") ? RAW_PREFIX : `${RAW_PREFIX}/`
+// OpenViking multi-tenancy: data APIs require account + user identity headers
+// alongside the API key. We scope per company at the path level; account/user
+// default to the root tenant unless overridden.
+const ACCOUNT = process.env.VIKING_ACCOUNT ?? "default"
+const USER = process.env.VIKING_USER ?? "default"
 
 /** Resolve a caller-supplied path to a scoped, absolute viking:// uri. */
 const scopedUri = (path: string): string => {
@@ -91,7 +96,10 @@ const tools = [
 ]
 
 const apiCall = async (method: string, path: string, body?: unknown): Promise<unknown> => {
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = {
+    "X-OpenViking-Account": ACCOUNT,
+    "X-OpenViking-User": USER,
+  }
   if (API_KEY) headers["X-API-Key"] = API_KEY
   if (body) headers["Content-Type"] = "application/json"
   const res = await fetch(`${BASE_URL}${path}`, {
@@ -118,12 +126,26 @@ const handleCall = async (name: string, args: Record<string, unknown>) => {
   switch (name) {
     case "kb_write": {
       const uri = scopedUri(String(args.path))
-      const result = await apiCall("POST", "/api/v1/content/write", {
-        uri,
-        content: String(args.content ?? ""),
-        mode: args.mode === "append" ? "append" : "overwrite",
-        wait: true,
-      })
+      const content = String(args.content ?? "")
+      const write = (mode: string) =>
+        apiCall("POST", "/api/v1/content/write", { uri, content, mode, wait: true })
+      // OpenViking modes are create (new) | replace (existing) | append. We
+      // present a single create-or-replace "write": try create, fall back to
+      // replace if the path already exists. `append` is honored directly.
+      let result: unknown
+      if (args.mode === "append") {
+        result = await write("append")
+      } else {
+        try {
+          result = await write("create")
+        } catch (err) {
+          if (/already.?exists/i.test(err instanceof Error ? err.message : String(err))) {
+            result = await write("replace")
+          } else {
+            throw err
+          }
+        }
+      }
       return ok({ uri, result })
     }
     case "kb_read": {

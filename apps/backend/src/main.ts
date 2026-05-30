@@ -1,6 +1,17 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { homedir } from "node:os"
+import { fileURLToPath } from "node:url"
+
+// Best-effort: load the repo-root .env (keys + PAPERCLIP_VIKING_* config) so a
+// plain `pnpm dev:backend` picks up local secrets without a process manager.
+// Existing process.env always wins. No-op if the file or API is unavailable.
+try {
+  const rootEnv = resolve(fileURLToPath(import.meta.url), "../../../../.env")
+  ;(process as { loadEnvFile?: (p: string) => void }).loadEnvFile?.(rootEnv)
+} catch {
+  /* no .env or unsupported runtime — fine */
+}
 import { PAPERCLIP_COMPANY_HEADER, PAPERCLIP_COMPANY_QUERY } from "@gothenburg/protocol"
 import { Router, readJsonBody, sendError } from "./lib/router.js"
 import { openDatabase } from "./db/schema.js"
