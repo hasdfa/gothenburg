@@ -5,6 +5,7 @@ dist
 .next
 .env
 .env.*
+infra/openviking/ov.conf
 *.db
 .claude/
 .context/

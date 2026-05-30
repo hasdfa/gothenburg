@@ -6,6 +6,11 @@
     "dev:dashboard": "nx run dashboard:dev",
     "dev:mesa": "nx run @gothenburg/mesa-demo:dev",
     "dev": "nx run-many -t dev --projects @gothenburg/backend,@gothenburg/dashboard",
+    "predev": "pnpm viking:up || echo '[viking] skipped (Docker unavailable) — knowledge bridge will be off'",
+    "viking:conf": "node scripts/gen-openviking-conf.mjs",
+    "viking:up": "pnpm viking:conf && docker compose up -d openviking",
+    "viking:down": "docker compose stop openviking",
+    "viking:logs": "docker compose logs -f openviking",
     "build": "nx run-many -t build",
     "lint": "nx run-many -t lint"
   },

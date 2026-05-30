@@ -1,0 +1,19 @@
+{
+  "server": { "host": "0.0.0.0", "port": 1933, "auth_mode": "api_key", "root_api_key": "__ROOT_API_KEY__", "cors_origins": ["*"] },
+  "storage": {
+    "workspace": "/app/data",
+    "vectordb": { "name": "context", "backend": "local", "project": "default" },
+    "agfs": { "backend": "local", "timeout": 10 }
+  },
+  "embedding": {
+    "dense": { "provider": "voyage", "model": "voyage-3.5", "dimension": 1024, "input": "text", "api_key": "__VOYAGE_API_KEY__" },
+    "text_source": "content_only",
+    "max_input_tokens": 4096
+  },
+  "auto_generate_l0": false,
+  "auto_generate_l1": false,
+  "default_search_limit": 3,
+  "memory": { "version": "v2", "extraction_enabled": false, "session_skill_extraction_enabled": false, "role_id_memory_isolation_enabled": false },
+  "encryption": { "enabled": false },
+  "log": { "level": "INFO", "output": "stdout" }
+}
