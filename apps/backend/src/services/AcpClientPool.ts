@@ -255,6 +255,7 @@ export class AcpClientPool {
       const canLoadSession = initResponse?.agentCapabilities?.loadSession === true
 
       const cwd = await this.ensureWorkspace(input.companyId)
+      const viking = vikingMcpEntry({ companyId: input.companyId })
       const mcpServers = [
         platformMcpEntry({
           apiBase: process.env.PAPERCLIP_INTERNAL_API_BASE ?? "http://localhost:3001/api",
@@ -262,6 +263,7 @@ export class AcpClientPool {
           issueId: input.issueId,
           companyId: input.companyId,
         }),
+        ...(viking ? [viking] : []),
         ...input.mcpServers.map((m) => ({
           name: m.name,
           command: m.command,
@@ -656,6 +658,8 @@ type SinceMessage = { authorId: string; content: string; createdAt: string }
 const __HERE = dirname(fileURLToPath(import.meta.url))
 const PLATFORM_MCP_TS = resolve(__HERE, "platform-mcp/server.ts")
 const PLATFORM_MCP_JS = resolve(__HERE, "platform-mcp/server.js")
+const VIKING_MCP_TS = resolve(__HERE, "viking-mcp/server.ts")
+const VIKING_MCP_JS = resolve(__HERE, "viking-mcp/server.js")
 // `__HERE` is either `apps/backend/src/services` (dev) or `apps/backend/dist/services` (prod).
 // The tsx binary lives at `apps/backend/node_modules/.bin/tsx` either way.
 const TSX_BIN = resolve(__HERE, "..", "..", "node_modules", ".bin", "tsx")
@@ -683,6 +687,30 @@ const platformMcpEntry = (cfg: {
       { name: "PAPERCLIP_AGENT_ID", value: cfg.agentId },
       { name: "PAPERCLIP_ISSUE_ID", value: cfg.issueId },
       { name: "PAPERCLIP_COMPANY_ID", value: cfg.companyId },
+    ],
+  }
+}
+
+/**
+ * Per-project knowledge bridge (Milestone 2). Returns an MCP server entry that
+ * gives the agent kb_search/kb_read/kb_write over a self-hosted OpenViking,
+ * scoped to this company's prefix — or null when OpenViking isn't configured
+ * (PAPERCLIP_VIKING_BASE_URL unset), so the feature is opt-in.
+ */
+const vikingMcpEntry = (cfg: {
+  companyId: string
+}): { name: string; command: string; args: string[]; env: Array<{ name: string; value: string }> } | null => {
+  const baseUrl = process.env.PAPERCLIP_VIKING_BASE_URL
+  if (!baseUrl) return null
+  const isCompiled = __HERE.includes(`${process.platform === "win32" ? "\\" : "/"}dist${process.platform === "win32" ? "\\" : "/"}`)
+  return {
+    name: "viking-kb",
+    command: isCompiled ? process.execPath : TSX_BIN,
+    args: [isCompiled ? VIKING_MCP_JS : VIKING_MCP_TS],
+    env: [
+      { name: "VIKING_BASE_URL", value: baseUrl },
+      { name: "VIKING_API_KEY", value: process.env.PAPERCLIP_VIKING_API_KEY ?? "" },
+      { name: "VIKING_PROJECT_PREFIX", value: `viking://resources/${cfg.companyId}/` },
     ],
   }
 }
