@@ -247,4 +247,63 @@ describe("Scheduler — board-as-state-machine (M1)", () => {
       expect(repos.issues.get(grand.id)!.status).toBe("in_review") // gate opened upstream
       expect(repos.mergeProposals.list(companyId, { status: "pending", rootIssueId: grand.id })).toHaveLength(1)
     }))
+
+  it("T5.1 retries a failed worker once, then escalates to the human board", () =>
+    withCtx(({ repos, companyId, starter, startCalls }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      const worker = repos.agents.create({ companyId, name: "W", role: "Engineer" })
+      const card = repos.issues.create({
+        companyId,
+        title: "Flaky card",
+        status: "todo",
+        parentId: root.id,
+        assigneeIds: [worker.id],
+      })
+
+      const scheduler = new Scheduler(repos, { maxRetries: 1 })
+      scheduler.configure(starter)
+      scheduler.start(companyId, root.id)
+      expect(startCalls).toHaveLength(1)
+      expect(repos.issues.get(card.id)!.status).toBe("in_progress")
+
+      const failLatest = () => {
+        const run = repos.runs.list({ companyId, issueId: card.id }).find((r) => r.status === "running")!
+        repos.runs.finish(run.id, "failed", null, "boom")
+        scheduler.handleSettled(run.id)
+      }
+
+      failLatest() // failure #1 → retry
+      expect(startCalls).toHaveLength(2)
+      expect(repos.issues.get(card.id)!.status).toBe("in_progress")
+      expect(repos.agents.get(worker.id)!.status).toBe("running")
+
+      failLatest() // failure #2 → escalate (no further retry)
+      expect(startCalls).toHaveLength(2)
+      const escalated = repos.issues.get(card.id)!
+      expect(escalated.status).toBe("todo")
+      expect(escalated.assigneeIds).toEqual(["human-board"])
+      expect(repos.agents.get(worker.id)!.status).toBe("idle")
+    }))
+
+  it("T5.1 maxRetries=0 escalates on the first failure", () =>
+    withCtx(({ repos, companyId, starter, startCalls }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      const worker = repos.agents.create({ companyId, name: "W", role: "Engineer" })
+      const card = repos.issues.create({
+        companyId,
+        title: "Card",
+        status: "todo",
+        parentId: root.id,
+        assigneeIds: [worker.id],
+      })
+      const scheduler = new Scheduler(repos, { maxRetries: 0 })
+      scheduler.configure(starter)
+      scheduler.start(companyId, root.id)
+      const run = repos.runs.list({ companyId, issueId: card.id }).find((r) => r.status === "running")!
+      repos.runs.finish(run.id, "failed", null, "boom")
+      scheduler.handleSettled(run.id)
+
+      expect(startCalls).toHaveLength(1) // no retry
+      expect(repos.issues.get(card.id)!.assigneeIds).toEqual(["human-board"])
+    }))
 })

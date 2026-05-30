@@ -92,7 +92,7 @@ export class AcpClientPool {
   }): Promise<void> {
     const { runId } = input
 
-    const cwd = await this.ensureWorkspace(input.companyId)
+    const cwd = await this.ensureWorkspace(input.companyId, input.runId)
     const proc = this.spawnAgent(input.distribution, input.envOverrides, input.argsOverrides, cwd)
 
     const handle: RunHandle = {
@@ -154,10 +154,15 @@ export class AcpClientPool {
     this.runs.delete(runId)
   }
 
-  private async ensureWorkspace(companyId: string): Promise<string> {
-    const dir = process.env.PAPERCLIP_WORKSPACE_ROOT
+  private async ensureWorkspace(companyId: string, runId?: string): Promise<string> {
+    const base = process.env.PAPERCLIP_WORKSPACE_ROOT
       ? join(process.env.PAPERCLIP_WORKSPACE_ROOT, companyId)
       : join(homedir(), ".paperclip", "workspaces", companyId)
+    // Workers share the company workspace by default so they can build on each
+    // other's files (and OpenViking for memory). Set PAPERCLIP_ISOLATE_RUNS=1 to
+    // give each run its own subdir — prevents parallel-write collisions for code
+    // tasks, at the cost of cross-worker file sharing (use the kb bridge then).
+    const dir = runId && process.env.PAPERCLIP_ISOLATE_RUNS === "1" ? join(base, "runs", runId) : base
     await mkdir(dir, { recursive: true })
     return dir
   }
@@ -254,7 +259,7 @@ export class AcpClientPool {
       })
       const canLoadSession = initResponse?.agentCapabilities?.loadSession === true
 
-      const cwd = await this.ensureWorkspace(input.companyId)
+      const cwd = await this.ensureWorkspace(input.companyId, input.runId)
       const viking = vikingMcpEntry({ companyId: input.companyId })
       const mcpServers = [
         platformMcpEntry({

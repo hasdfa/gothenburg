@@ -63,17 +63,23 @@ export class Scheduler {
   private ticking = new Set<string>()
   private maxConcurrency: number
   private autoAdvanceReview: boolean
+  private maxRetries: number
+  /** issueId → failed-run attempts so far (in-memory; resets on restart). */
+  private retries = new Map<string, number>()
   private timer: ReturnType<typeof setInterval> | null = null
 
   constructor(
     private repos: Repos,
-    opts: { maxConcurrency?: number; autoAdvanceReview?: boolean } = {}
+    opts: { maxConcurrency?: number; autoAdvanceReview?: boolean; maxRetries?: number } = {}
   ) {
     this.maxConcurrency = Math.max(1, opts.maxConcurrency ?? 4)
     // M1 has no human review/merge gate, so a completed card advances straight
     // to `done` and its dependents unblock. M4 introduces the merge gate and
     // sets this false, parking completed cards at `in_review` for human sign-off.
     this.autoAdvanceReview = opts.autoAdvanceReview ?? true
+    // M5 failure policy: a failed card is retried this many times before being
+    // escalated to the human board.
+    this.maxRetries = Math.max(0, opts.maxRetries ?? 1)
   }
 
   /** Wire the production run-starter. Until called, ticks are no-ops. */
@@ -160,9 +166,16 @@ export class Scheduler {
     const issue = this.repos.issues.get(run.issueId)
     if (!issue?.parentId) return
     if (!this.active.has(issue.parentId)) return
+    // Failure policy (M5): retry a failed worker a bounded number of times, then
+    // escalate to the human board. Don't advance/propagate on failure.
+    if (run.status === "failed") {
+      this.handleFailure(issue, run.agentId)
+      return
+    }
+    // A successful (or cancelled) run clears any prior failure count for the card.
+    this.retries.delete(issue.id)
     // The pool already moved a successfully-completed card `in_progress → in_review`.
     // With no review gate (M1), promote it to `done` so dependent cards unblock.
-    // Failed/cancelled runs leave the card as-is for the human to inspect.
     if (this.autoAdvanceReview && run.status === "completed" && issue.status === "in_review") {
       this.repos.issues.update(issue.id, { status: "done" })
     }
@@ -171,6 +184,49 @@ export class Scheduler {
     // parent's completion behavior (auto-complete or open a merge gate), bubbling
     // up the ancestor chain.
     this.propagateCompletion(issue.companyId, issue.parentId)
+  }
+
+  /**
+   * A worker run failed. Clear the agent's error so it can be reused, then either
+   * re-queue the card for another attempt (under the retry ceiling) or escalate
+   * it to the human board — reassigning it to `human-board` and leaving it as an
+   * unsatisfied blocker so downstream work stays gated until a human intervenes.
+   */
+  private handleFailure(issue: Issue, agentId: string | null): void {
+    if (agentId) this.repos.agents.setStatus(agentId, "idle")
+    const attempts = this.retries.get(issue.id) ?? 0
+
+    if (attempts < this.maxRetries) {
+      this.retries.set(issue.id, attempts + 1)
+      this.repos.issues.update(issue.id, { status: "todo" }) // re-queue for the scheduler
+      this.repos.activity.create({
+        companyId: issue.companyId,
+        actorId: "system",
+        actorType: "system",
+        actorName: "Scheduler",
+        action: `retrying after failure (attempt ${attempts + 1}/${this.maxRetries})`,
+        targetType: "issue",
+        targetId: issue.id,
+        targetName: issue.identifier,
+      })
+      if (issue.parentId && this.active.has(issue.parentId)) this.tick(issue.parentId)
+      return
+    }
+
+    // Out of retries → escalate. Hand to the human board and re-queue as a
+    // blocker (the scheduler won't auto-run a human-board card).
+    this.retries.delete(issue.id)
+    this.repos.issues.update(issue.id, { status: "todo", assigneeIds: [BOARD_ASSIGNEE_ID] })
+    this.repos.activity.create({
+      companyId: issue.companyId,
+      actorId: "system",
+      actorType: "system",
+      actorName: "Scheduler",
+      action: `escalated to the board after ${this.maxRetries + 1} failed attempts`,
+      targetType: "issue",
+      targetId: issue.id,
+      targetName: issue.identifier,
+    })
   }
 
   /**
