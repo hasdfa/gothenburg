@@ -11,6 +11,8 @@ import type {
   HireProposalStatus,
   PlanProposal,
   PlanProposalStatus,
+  MergeProposal,
+  MergeProposalStatus,
   Issue,
   IssueResolvedRelation,
   Message,
@@ -131,6 +133,12 @@ export const useHireProposals = (status: HireProposalStatus | "all" = "pending")
 export const usePlanProposals = (status: PlanProposalStatus | "all" = "pending") =>
   useAsync<PlanProposal[]>(
     () => api.planProposals.list(status === "all" ? undefined : status),
+    [status]
+  )
+
+export const useMergeProposals = (status: MergeProposalStatus | "all" = "pending") =>
+  useAsync<MergeProposal[]>(
+    () => api.mergeProposals.list(status === "all" ? undefined : status),
     [status]
   )
 

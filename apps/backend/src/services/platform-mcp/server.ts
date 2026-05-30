@@ -155,6 +155,20 @@ const tools = [
     },
   },
   {
+    name: "propose_merge",
+    description:
+      "Once all sub-tasks of your current issue are complete, call this with a concise integration " +
+      "`summary` of what was accomplished across them and whether the objective is met. It posts a merge " +
+      "proposal for the human to approve (which closes the parent issue). Sub-task list is derived " +
+      "automatically — you only provide the summary.",
+    inputSchema: {
+      type: "object",
+      properties: { summary: { type: "string" } },
+      required: ["summary"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "propose_hire",
     description:
       "Propose hiring a new employee. Creates a pending proposal; a human reviewer will approve or reject. Reference an existing agentConfigurationId from the team snapshot.",
@@ -284,6 +298,15 @@ const handleCall = async (
         nodes: Array.isArray(args.nodes) ? args.nodes : [],
         edges: Array.isArray(args.edges) ? args.edges : [],
         rationale: args.rationale ?? null,
+      })
+      return ok(created)
+    }
+    case "propose_merge": {
+      if (!ISSUE_ID) return fail("no current issue in context to merge")
+      const created = await apiCall("POST", "/merge-proposals", {
+        rootIssueId: ISSUE_ID,
+        proposedByAgentId: AGENT_ID,
+        summary: args.summary ?? "",
       })
       return ok(created)
     }

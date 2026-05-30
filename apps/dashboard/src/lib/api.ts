@@ -12,6 +12,8 @@ import {
   type HireProposalStatus,
   type PlanProposal,
   type PlanProposalStatus,
+  type MergeProposal,
+  type MergeProposalStatus,
   type Issue,
   type IssueRelationType,
   type IssueResolvedRelation,
@@ -271,6 +273,20 @@ export const api = {
       request<{ proposal: PlanProposal; redecomposeRun: string | null }>(
         "POST",
         `/plan-proposals/${id}/reject`,
+        note ? { note } : undefined
+      ),
+  },
+  mergeProposals: {
+    list: (status?: MergeProposalStatus) => {
+      const qs = status ? `?status=${status}` : ""
+      return request<MergeProposal[]>("GET", `/merge-proposals${qs}`)
+    },
+    approve: (id: string) =>
+      request<{ proposal: MergeProposal; issue: Issue }>("POST", `/merge-proposals/${id}/approve`),
+    reject: (id: string, note?: string) =>
+      request<{ proposal: MergeProposal; reopened: string[] }>(
+        "POST",
+        `/merge-proposals/${id}/reject`,
         note ? { note } : undefined
       ),
   },

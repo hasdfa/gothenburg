@@ -64,6 +64,13 @@ const DECOMPOSE_PROMPT =
   "Call the propose_plan tool exactly once with your nodes and edges, then stop. " +
   "Do NOT implement any of the work yourself — your only job is to propose the plan for human approval."
 
+/** Instruction handed to an orchestrator when its children are all complete. */
+const AGGREGATE_PROMPT =
+  "All sub-tasks of this issue are complete. Review their outcomes — use read_issue on the sub-tasks " +
+  "to see what each produced — then call propose_merge exactly once with a concise integration summary: " +
+  "what was accomplished across the sub-tasks and whether the original objective is met. Do NOT start any " +
+  "new work; only summarize for the human's final approval, then stop."
+
 export type HandlerHooks = {
   /** Called after companies CRUD mutates the company list. */
   onCompaniesChanged?: () => void
@@ -278,6 +285,19 @@ export const registerHandlers = (
     scheduler.configure((companyId, agentId, issueId) => {
       const result = tryStartRun(companyId, agentId, issueId, { trigger: "auto" })
       return result.ok ? { ok: true, runId: result.run.id } : { ok: false, code: result.code }
+    })
+    // When a parent's merge gate opens, launch an orchestrator aggregation run
+    // (it will post the MergeProposal with an LLM summary via propose_merge). If
+    // the parent has no agent assignee, return false → scheduler posts the
+    // deterministic compiled summary instead.
+    scheduler.configureMergeHandler((companyId, parent) => {
+      const orchestrator = parent.assigneeIds.find((id) => id !== BOARD_ASSIGNEE_ID)
+      if (!orchestrator) return false
+      const result = tryStartRun(companyId, orchestrator, parent.id, {
+        prompt: AGGREGATE_PROMPT,
+        trigger: "manual",
+      })
+      return result.ok
     })
     pool.onSettled((runId) => scheduler.handleSettled(runId))
   }
@@ -1442,6 +1462,50 @@ export const registerHandlers = (
     const proposal = findOwned(ctx, repos.mergeProposals.get(ctx.params.proposalId), "proposal")
     if (!proposal) return
     sendJson(ctx.res, 200, proposal)
+  })
+
+  router.post("/api/merge-proposals", async (ctx) => {
+    const body = await ctx.body()
+    const rootRef = body?.rootIssueId
+    if (!rootRef || typeof rootRef !== "string") {
+      return sendError(ctx.res, 400, "validation_failed", "rootIssueId required")
+    }
+    if (typeof body?.summary !== "string" || body.summary.trim().length === 0) {
+      return sendError(ctx.res, 400, "validation_failed", "summary required")
+    }
+    try {
+      const root = requireOwned(repos.issues.resolve(rootRef), ctx.companyId, "root issue")
+      const existing = repos.mergeProposals.pendingForRoot(root.id)
+      if (existing) return sendJson(ctx.res, 200, existing) // idempotent
+      const children = repos.issues.list(ctx.companyId, { parentId: root.id })
+      const proposer = body.proposedByAgentId ? repos.agents.get(body.proposedByAgentId) : null
+      if (proposer) requireSameCompany(proposer, ctx.companyId, `proposer agent ${body.proposedByAgentId}`)
+      const created = repos.mergeProposals.create({
+        companyId: ctx.companyId,
+        rootIssueId: root.id,
+        proposedByAgentId: proposer?.id ?? null,
+        summary: body.summary,
+        childIssueIds: children.map((c) => c.id),
+      })
+      if (root.status !== "in_review" && !repos.issues.isTerminal(root)) {
+        repos.issues.update(root.id, { status: "in_review" })
+      }
+      if (proposer) {
+        repos.activity.create({
+          companyId: ctx.companyId,
+          actorId: proposer.id,
+          actorType: "agent",
+          actorName: proposer.name,
+          action: "submitted a merge summary for",
+          targetType: "issue",
+          targetId: root.id,
+          targetName: root.identifier,
+        })
+      }
+      sendJson(ctx.res, 201, created)
+    } catch (err) {
+      if (!handleHttpError(ctx, err)) throw err
+    }
   })
 
   router.post("/api/merge-proposals/:proposalId/approve", (ctx) => {

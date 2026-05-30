@@ -50,6 +50,13 @@ export type OrchestrationStatus = {
  */
 export class Scheduler {
   private starter: RunStarter | null = null
+  /**
+   * Optional hook fired when a parent's merge gate opens (notify mode). If it
+   * handles the merge (returns true) — e.g. by launching an orchestrator
+   * aggregation run that will post the MergeProposal itself — the scheduler
+   * skips the built-in compiled-summary proposal. Returns false → fall back.
+   */
+  private onMergeReady: ((companyId: string, parent: Issue) => boolean) | null = null
   /** rootIssueId → companyId for every active orchestration. */
   private active = new Map<string, string>()
   /** Reentrancy guard so a settle-triggered tick can't recurse into itself. */
@@ -72,6 +79,11 @@ export class Scheduler {
   /** Wire the production run-starter. Until called, ticks are no-ops. */
   configure(starter: RunStarter): void {
     this.starter = starter
+  }
+
+  /** Wire the merge-gate handler (see `onMergeReady`). Optional. */
+  configureMergeHandler(fn: (companyId: string, parent: Issue) => boolean): void {
+    this.onMergeReady = fn
   }
 
   /** Begin orchestrating a root issue: register it and run an immediate tick. */
@@ -187,13 +199,18 @@ export class Scheduler {
       // Notify mode (default): open the merge gate once.
       if (parent.status !== "in_review") this.repos.issues.update(parent.id, { status: "in_review" })
       if (!this.repos.mergeProposals.pendingForRoot(parent.id)) {
-        this.repos.mergeProposals.create({
-          companyId,
-          rootIssueId: parent.id,
-          proposedByAgentId: null,
-          summary: this.compileSummary(parent, children),
-          childIssueIds: children.map((c) => c.id),
-        })
+        // Prefer an orchestrator aggregation run (LLM summary); fall back to a
+        // deterministic compiled summary when no handler claims it.
+        const handled = this.onMergeReady?.(companyId, parent) ?? false
+        if (!handled) {
+          this.repos.mergeProposals.create({
+            companyId,
+            rootIssueId: parent.id,
+            proposedByAgentId: null,
+            summary: this.compileSummary(parent, children),
+            childIssueIds: children.map((c) => c.id),
+          })
+        }
       }
       break
     }

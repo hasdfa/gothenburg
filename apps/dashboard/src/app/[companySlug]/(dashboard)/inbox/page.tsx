@@ -15,12 +15,98 @@ import {
   useAgentConfigurations,
   useHireProposals,
   usePlanProposals,
+  useMergeProposals,
 } from "../../../../lib/hooks"
 import { api } from "../../../../lib/api"
-import type { HireProposalStatus, PlanProposal } from "@gothenburg/protocol"
+import type { HireProposalStatus, MergeProposal, PlanProposal } from "@gothenburg/protocol"
 import styles from "./page.module.css"
 
 type Tab = HireProposalStatus | "all"
+
+function MergeProposalCard({
+  proposal,
+  agentName,
+  onDone,
+}: {
+  proposal: MergeProposal
+  agentName: (id: string | null) => string
+  onDone: () => void
+}) {
+  const [acting, setActing] = useState(false)
+  const [note, setNote] = useState("")
+  const isPending = proposal.status === "pending"
+
+  const approve = async () => {
+    setActing(true)
+    try {
+      await api.mergeProposals.approve(proposal.id)
+      onDone()
+    } finally {
+      setActing(false)
+    }
+  }
+  const reject = async () => {
+    setActing(true)
+    try {
+      await api.mergeProposals.reject(proposal.id, note.trim() || undefined)
+      onDone()
+    } finally {
+      setActing(false)
+    }
+  }
+
+  return (
+    <Card className={styles.proposal}>
+      <Flex direction="column" gap="3">
+        <Flex justify="between" align="center">
+          <Flex gap="2" align="center">
+            <Text size="2" weight="medium">
+              Merge proposal
+            </Text>
+            <Text size="1" color="gray">
+              {proposal.childIssueIds.length} sub-tasks · by {agentName(proposal.proposedByAgentId)} ·{" "}
+              {new Date(proposal.createdAt).toLocaleString()}
+            </Text>
+          </Flex>
+          <Badge
+            color={
+              proposal.status === "pending" ? "blue" : proposal.status === "approved" ? "green" : "red"
+            }
+          >
+            {proposal.status}
+          </Badge>
+        </Flex>
+
+        <Text size="2" style={{ whiteSpace: "pre-wrap" }}>
+          {proposal.summary}
+        </Text>
+
+        {proposal.status === "rejected" && proposal.rejectionNote && (
+          <Text size="1" color="red">
+            Rejected: {proposal.rejectionNote}
+          </Text>
+        )}
+
+        {isPending && (
+          <div className={styles.rejectRow}>
+            <input
+              placeholder="Optional feedback (reopens the sub-tasks)…"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              disabled={acting}
+            />
+            <Button variant="soft" color="red" onClick={reject} disabled={acting}>
+              Reject
+            </Button>
+            <Button color="green" onClick={approve} disabled={acting}>
+              Approve &amp; Close
+            </Button>
+          </div>
+        )}
+      </Flex>
+    </Card>
+  )
+}
 
 /** Resolve, per node, the list of node indices that block it (incoming edges). */
 function blockedByMap(proposal: PlanProposal): Map<number, number[]> {
@@ -162,6 +248,7 @@ function PlanProposalCard({
 
 export default function InboxPage() {
   const [tab, setTab] = useState<Tab>("pending")
+  const { data: merges, refresh: refreshMerges, loading: mergesLoading } = useMergeProposals(tab)
   const { data: plans, refresh: refreshPlans, loading: plansLoading } = usePlanProposals(tab)
   const { data: proposals, refresh, loading } = useHireProposals(tab)
   const { data: agents } = useAgents()
@@ -200,7 +287,14 @@ export default function InboxPage() {
 
   const hireList = proposals ?? []
   const planList = plans ?? []
-  const nothing = !loading && !plansLoading && hireList.length === 0 && planList.length === 0
+  const mergeList = merges ?? []
+  const nothing =
+    !loading &&
+    !plansLoading &&
+    !mergesLoading &&
+    hireList.length === 0 &&
+    planList.length === 0 &&
+    mergeList.length === 0
 
   return (
     <div className={styles.page}>
@@ -224,6 +318,24 @@ export default function InboxPage() {
             </Text>
           </Flex>
         </Card>
+      )}
+
+      {mergeList.length > 0 && (
+        <>
+          <Text size="1" color="gray" className={styles.sectionLabel} mb="2" as="div">
+            Merge proposals
+          </Text>
+          <Flex direction="column" gap="3" mb="5">
+            {mergeList.map((m) => (
+              <MergeProposalCard
+                key={m.id}
+                proposal={m}
+                agentName={agentName}
+                onDone={refreshMerges}
+              />
+            ))}
+          </Flex>
+        </>
       )}
 
       {planList.length > 0 && (
