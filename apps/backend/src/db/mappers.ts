@@ -16,6 +16,7 @@ import type {
   PlanProposal,
   PlanNode,
   PlanEdge,
+  MergeProposal,
 } from "@gothenburg/protocol"
 
 const safeParse = <T>(json: string, fallback: T): T => {
@@ -181,6 +182,20 @@ export const mapPlanProposal = (row: any): PlanProposal => ({
   nodes: safeParse<PlanNode[]>(row.nodes_json, []),
   edges: safeParse<PlanEdge[]>(row.edges_json, []),
   rationale: row.rationale,
+  status: row.status,
+  rejectionNote: row.rejection_note,
+  createdAt: row.created_at,
+  decidedAt: row.decided_at,
+  decidedBy: row.decided_by,
+})
+
+export const mapMergeProposal = (row: any): MergeProposal => ({
+  id: row.id,
+  companyId: row.company_id,
+  rootIssueId: row.root_issue_id,
+  proposedByAgentId: row.proposed_by_agent_id,
+  summary: row.summary,
+  childIssueIds: safeParse<string[]>(row.child_issue_ids_json, []),
   status: row.status,
   rejectionNote: row.rejection_note,
   createdAt: row.created_at,

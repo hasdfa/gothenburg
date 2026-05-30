@@ -395,6 +395,35 @@ export const PlanProposal = Schema.Struct({
 })
 export type PlanProposal = typeof PlanProposal.Type
 
+// ============ MERGE PROPOSALS (autonomous aggregation gate) ============
+
+export const MergeProposalStatus = Schema.Literal("pending", "approved", "rejected")
+export type MergeProposalStatus = typeof MergeProposalStatus.Type
+
+/**
+ * When every child of a parent issue resolves, control returns to the parent.
+ * If the parent isn't set to auto-complete (no `auto-merge` label), the
+ * orchestrator posts a MergeProposal — an integration summary the human
+ * approves (parent → done) or rejects (reopen specific children).
+ */
+export const MergeProposal = Schema.Struct({
+  id: Schema.String,
+  companyId: Schema.String,
+  rootIssueId: Schema.String,
+  proposedByAgentId: Schema.NullOr(Schema.String),
+  summary: Schema.String,
+  childIssueIds: Schema.Array(Schema.String),
+  status: MergeProposalStatus,
+  rejectionNote: Schema.NullOr(Schema.String),
+  createdAt: Schema.String,
+  decidedAt: Schema.NullOr(Schema.String),
+  decidedBy: Schema.NullOr(Schema.String),
+})
+export type MergeProposal = typeof MergeProposal.Type
+
+/** Label on a parent issue that opts it into auto-completion when all children resolve. */
+export const AUTO_MERGE_LABEL = "auto-merge"
+
 // ============ GOALS ============
 
 export const Goal = Schema.Struct({

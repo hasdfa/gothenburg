@@ -179,4 +179,72 @@ describe("Scheduler — board-as-state-machine (M1)", () => {
       expect(status.byStatus.done).toBe(1)
       expect(status.inFlight).toBe(1)
     }))
+
+  it("T4.2 notify mode: all children done → parent in_review + a pending MergeProposal", () =>
+    withCtx(({ repos, companyId }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      const c1 = repos.issues.create({ companyId, title: "C1", status: "done", parentId: root.id })
+      const c2 = repos.issues.create({ companyId, title: "C2", status: "done", parentId: root.id })
+
+      const scheduler = new Scheduler(repos)
+      scheduler.propagateCompletion(companyId, root.id)
+
+      expect(repos.issues.get(root.id)!.status).toBe("in_review")
+      const pending = repos.mergeProposals.list(companyId, { status: "pending", rootIssueId: root.id })
+      expect(pending).toHaveLength(1)
+      expect([...pending[0].childIssueIds].sort()).toEqual([c1.id, c2.id].sort())
+
+      // Idempotent: a second pass doesn't create a duplicate proposal.
+      scheduler.propagateCompletion(companyId, root.id)
+      expect(repos.mergeProposals.list(companyId, { status: "pending", rootIssueId: root.id })).toHaveLength(1)
+    }))
+
+  it("T4.2 auto-merge label: parent auto-completes with no proposal", () =>
+    withCtx(({ repos, companyId }) => {
+      const root = repos.issues.create({
+        companyId,
+        title: "Root",
+        status: "in_progress",
+        labels: ["auto-merge"],
+      })
+      repos.issues.create({ companyId, title: "C1", status: "done", parentId: root.id })
+      repos.issues.create({ companyId, title: "C2", status: "done", parentId: root.id })
+
+      new Scheduler(repos).propagateCompletion(companyId, root.id)
+
+      expect(repos.issues.get(root.id)!.status).toBe("done")
+      expect(repos.mergeProposals.list(companyId, { rootIssueId: root.id })).toHaveLength(0)
+    }))
+
+  it("T4.2 does nothing while a sibling is still unresolved", () =>
+    withCtx(({ repos, companyId }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      repos.issues.create({ companyId, title: "C1", status: "done", parentId: root.id })
+      repos.issues.create({ companyId, title: "C2", status: "in_progress", parentId: root.id })
+
+      new Scheduler(repos).propagateCompletion(companyId, root.id)
+
+      expect(repos.issues.get(root.id)!.status).toBe("in_progress")
+      expect(repos.mergeProposals.list(companyId, { rootIssueId: root.id })).toHaveLength(0)
+    }))
+
+  it("T4.2 bubbles up: auto-merge mid-parent completes, then grandparent opens its gate", () =>
+    withCtx(({ repos, companyId }) => {
+      const grand = repos.issues.create({ companyId, title: "Grand", status: "in_progress" })
+      const mid = repos.issues.create({
+        companyId,
+        title: "Mid",
+        status: "in_progress",
+        parentId: grand.id,
+        labels: ["auto-merge"],
+      })
+      repos.issues.create({ companyId, title: "Leaf1", status: "done", parentId: mid.id })
+      repos.issues.create({ companyId, title: "Leaf2", status: "done", parentId: mid.id })
+
+      new Scheduler(repos).propagateCompletion(companyId, mid.id)
+
+      expect(repos.issues.get(mid.id)!.status).toBe("done") // auto-completed
+      expect(repos.issues.get(grand.id)!.status).toBe("in_review") // gate opened upstream
+      expect(repos.mergeProposals.list(companyId, { status: "pending", rootIssueId: grand.id })).toHaveLength(1)
+    }))
 })

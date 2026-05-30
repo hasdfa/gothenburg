@@ -200,6 +200,22 @@ CREATE TABLE IF NOT EXISTS plan_proposals (
 CREATE INDEX IF NOT EXISTS idx_plan_proposals_company_status ON plan_proposals(company_id, status);
 CREATE INDEX IF NOT EXISTS idx_plan_proposals_root ON plan_proposals(root_issue_id);
 
+CREATE TABLE IF NOT EXISTS merge_proposals (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  root_issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+  proposed_by_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  child_issue_ids_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'pending',
+  rejection_note TEXT,
+  created_at TEXT NOT NULL,
+  decided_at TEXT,
+  decided_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_merge_proposals_company_status ON merge_proposals(company_id, status);
+CREATE INDEX IF NOT EXISTS idx_merge_proposals_root ON merge_proposals(root_issue_id);
+
 CREATE TABLE IF NOT EXISTS activity_entries (
   id TEXT PRIMARY KEY,
   company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,

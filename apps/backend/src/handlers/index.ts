@@ -1427,6 +1427,85 @@ export const registerHandlers = (
     })
   })
 
+  // ============ MERGE PROPOSALS (aggregation gate) ============
+  router.get("/api/merge-proposals", (ctx) => {
+    const status = ctx.query.get("status") as "pending" | "approved" | "rejected" | null
+    const rootIssueId = ctx.query.get("rootIssueId") ?? undefined
+    sendJson(
+      ctx.res,
+      200,
+      repos.mergeProposals.list(ctx.companyId, { status: status ?? undefined, rootIssueId })
+    )
+  })
+
+  router.get("/api/merge-proposals/:proposalId", (ctx) => {
+    const proposal = findOwned(ctx, repos.mergeProposals.get(ctx.params.proposalId), "proposal")
+    if (!proposal) return
+    sendJson(ctx.res, 200, proposal)
+  })
+
+  router.post("/api/merge-proposals/:proposalId/approve", (ctx) => {
+    const proposal = findOwned(ctx, repos.mergeProposals.get(ctx.params.proposalId), "proposal")
+    if (!proposal) return
+    if (proposal.status !== "pending") {
+      return sendError(ctx.res, 400, "invalid_state", `proposal is already ${proposal.status}`)
+    }
+    const root = repos.issues.get(proposal.rootIssueId)
+    if (!root) return sendError(ctx.res, 404, "not_found", "root issue no longer exists")
+    if (!repos.issues.isTerminal(root)) repos.issues.update(root.id, { status: "done" })
+    const updated = repos.mergeProposals.setStatus(proposal.id, "approved", BOARD_ASSIGNEE_ID)
+    repos.activity.create({
+      companyId: ctx.companyId,
+      actorId: BOARD_ASSIGNEE_ID,
+      actorType: "human",
+      actorName: "Board",
+      action: "approved the merge for",
+      targetType: "issue",
+      targetId: root.id,
+      targetName: root.identifier,
+    })
+    // Completing the root may resolve its own parent — bubble the merge gate up.
+    hooks.scheduler?.propagateCompletion(ctx.companyId, root.parentId)
+    sendJson(ctx.res, 200, { proposal: updated, issue: repos.issues.get(root.id) })
+  })
+
+  router.post("/api/merge-proposals/:proposalId/reject", async (ctx) => {
+    const body = await ctx.body()
+    const proposal = findOwned(ctx, repos.mergeProposals.get(ctx.params.proposalId), "proposal")
+    if (!proposal) return
+    if (proposal.status !== "pending") {
+      return sendError(ctx.res, 400, "invalid_state", `proposal is already ${proposal.status}`)
+    }
+    const note = typeof body?.note === "string" ? body.note : null
+    // Reopen the named children (default: all of the proposal's children) to todo
+    // so the scheduler re-executes them; the root returns to in_progress.
+    const reopenIds: string[] = Array.isArray(body?.reopenChildIssueIds)
+      ? body.reopenChildIssueIds
+      : [...proposal.childIssueIds]
+    for (const id of reopenIds) {
+      const child = repos.issues.get(id)
+      if (child && child.companyId === ctx.companyId && child.parentId === proposal.rootIssueId) {
+        repos.issues.update(id, { status: "todo" })
+      }
+    }
+    const root = repos.issues.get(proposal.rootIssueId)
+    if (root && !repos.issues.isTerminal(root)) repos.issues.update(root.id, { status: "in_progress" })
+    const updated = repos.mergeProposals.setStatus(proposal.id, "rejected", BOARD_ASSIGNEE_ID, note)
+    repos.activity.create({
+      companyId: ctx.companyId,
+      actorId: BOARD_ASSIGNEE_ID,
+      actorType: "human",
+      actorName: "Board",
+      action: "rejected the merge for",
+      targetType: "issue",
+      targetId: proposal.rootIssueId,
+      targetName: root?.identifier ?? proposal.rootIssueId,
+    })
+    // Re-arm execution of the reopened children.
+    const orchestration = hooks.scheduler?.start(ctx.companyId, proposal.rootIssueId) ?? null
+    sendJson(ctx.res, 200, { proposal: updated, reopened: reopenIds, orchestration })
+  })
+
   // ============ ACTIVITY ============
   router.get("/api/activity", (ctx) => {
     const targetType = ctx.query.get("targetType") ?? undefined

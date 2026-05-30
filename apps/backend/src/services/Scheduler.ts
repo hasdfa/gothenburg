@@ -1,5 +1,7 @@
-import { BOARD_ASSIGNEE_ID, type Issue, type IssueStatus } from "@gothenburg/protocol"
+import { AUTO_MERGE_LABEL, BOARD_ASSIGNEE_ID, type Issue, type IssueStatus } from "@gothenburg/protocol"
 import type { Repos } from "./Repos.js"
+
+const isResolved = (s: IssueStatus): boolean => s === "done" || s === "cancelled"
 
 /**
  * Result of attempting to start a worker run for one card. `runId` is returned
@@ -153,6 +155,55 @@ export class Scheduler {
       this.repos.issues.update(issue.id, { status: "done" })
     }
     this.tick(issue.parentId)
+    // Control returns to the parent: if every sibling is now resolved, apply the
+    // parent's completion behavior (auto-complete or open a merge gate), bubbling
+    // up the ancestor chain.
+    this.propagateCompletion(issue.companyId, issue.parentId)
+  }
+
+  /**
+   * Walk up from `parentId`: for each ancestor whose children are ALL resolved,
+   * either auto-complete it (when it carries the `auto-merge` label) and continue
+   * up, or park it at `in_review` with a pending MergeProposal (the human gate)
+   * and stop. Re-arms the relevant orchestration tick when an ancestor completes,
+   * since downstream cards may have been blocked on it.
+   */
+  propagateCompletion(companyId: string, parentId: string | null): void {
+    let pid = parentId
+    while (pid) {
+      const parent: Issue | null = this.repos.issues.get(pid)
+      if (!parent || isResolved(parent.status)) break
+      const children = this.repos.issues.list(companyId, { parentId: pid })
+      if (children.length === 0) break
+      if (!children.every((c) => isResolved(c.status))) break
+
+      if (parent.labels.includes(AUTO_MERGE_LABEL)) {
+        this.repos.issues.update(parent.id, { status: "done" })
+        if (parent.parentId && this.active.has(parent.parentId)) this.tick(parent.parentId)
+        pid = parent.parentId // bubble the completion up
+        continue
+      }
+
+      // Notify mode (default): open the merge gate once.
+      if (parent.status !== "in_review") this.repos.issues.update(parent.id, { status: "in_review" })
+      if (!this.repos.mergeProposals.pendingForRoot(parent.id)) {
+        this.repos.mergeProposals.create({
+          companyId,
+          rootIssueId: parent.id,
+          proposedByAgentId: null,
+          summary: this.compileSummary(parent, children),
+          childIssueIds: children.map((c) => c.id),
+        })
+      }
+      break
+    }
+  }
+
+  /** Deterministic integration summary (the LLM aggregation run can replace this). */
+  private compileSummary(parent: Issue, children: ReadonlyArray<Issue>): string {
+    const lines = children.map((c) => `- ${c.identifier} ${c.title} — ${c.status}`)
+    const done = children.filter((c) => c.status === "done").length
+    return `All ${children.length} sub-tasks of ${parent.identifier} resolved (${done} done). Review and approve to close ${parent.identifier}.\n\n${lines.join("\n")}`
   }
 
   /** Aggregate counts for an orchestration, for the status endpoint / board. */
