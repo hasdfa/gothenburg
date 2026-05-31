@@ -145,6 +145,12 @@ export const useMergeProposals = (status: MergeProposalStatus | "all" = "pending
 
 export const useRelations = () => useAsync<IssueRelation[]>(() => api.relations.list(), [])
 
+export const useOrchestration = (rootId: string | null) =>
+  useAsync<import("./api").OrchestrationStatus | null>(
+    () => (rootId ? api.orchestrations.get(rootId) : Promise.resolve(null)),
+    [rootId]
+  )
+
 /**
  * Mutation companion to useAsync. Caller is expected to refresh() affected
  * reads on success. The fn ref is kept current so callers can inline a fresh

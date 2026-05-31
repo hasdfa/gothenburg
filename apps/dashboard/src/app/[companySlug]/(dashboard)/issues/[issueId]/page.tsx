@@ -28,6 +28,7 @@ import { IssueDatePicker } from "../../../../../components/issues/IssueDatePicke
 import { IssueEstimatePicker } from "../../../../../components/issues/IssueEstimatePicker"
 import { IssueRelationEditor } from "../../../../../components/issues/IssueRelationEditor"
 import { SubissueList } from "../../../../../components/issues/SubissueList"
+import { OrchestrationPanel } from "../../../../../components/issues/OrchestrationPanel"
 import { ActivityTimeline } from "../../../../../components/issues/ActivityTimeline"
 import { NUMBER_TO_STATUS } from "../../../../../components/common/issueEnums"
 import { useKeyboardShortcuts } from "../../../../../lib/useKeyboardShortcuts"
@@ -641,6 +642,8 @@ export default function IssueDetailPage({ params }: { params: Promise<{ issueId:
               </Text>
             )}
           </Flex>
+
+          <OrchestrationPanel issue={issue} />
 
           <div className={styles.workGraph}>
             <div>

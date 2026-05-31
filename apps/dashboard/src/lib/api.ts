@@ -32,6 +32,17 @@ import {
 const API_BASE =
   process.env.NEXT_PUBLIC_PAPERCLIP_API_BASE ?? "http://localhost:3001/api"
 
+/** Mirror of the backend Scheduler's OrchestrationStatus (no protocol schema). */
+export type OrchestrationStatus = {
+  rootId: string
+  total: number
+  byStatus: Record<IssueStatus, number>
+  inFlight: number
+  ready: number
+  blocked: number
+  effort: { runs: number; toolCalls: number; durationMs: number; cost: number }
+}
+
 let _companyId: string | null = null
 
 export const setCompanyId = (id: string | null) => {
@@ -280,6 +291,14 @@ export const api = {
   relations: {
     // All blocks-edges for the active company (board DAG visualization).
     list: () => request<IssueRelation[]>("GET", "/relations"),
+  },
+  orchestrations: {
+    get: (rootId: string) => request<OrchestrationStatus>("GET", `/orchestrations/${rootId}`),
+    start: (rootId: string) =>
+      request<OrchestrationStatus>("POST", "/orchestrations", { rootIssueId: rootId }),
+    // Trigger a decompose/replan run by the issue's orchestrator assignee.
+    plan: (rootId: string, agentId?: string) =>
+      request<{ run: Run }>("POST", `/orchestrations/${rootId}/plan`, agentId ? { agentId } : undefined),
   },
   mergeProposals: {
     list: (status?: MergeProposalStatus) => {

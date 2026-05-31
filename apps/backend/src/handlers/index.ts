@@ -61,6 +61,7 @@ const DECOMPOSE_PROMPT =
   "teammate from the team snapshot using their agent id as suggestedAssigneeId. Capture dependencies as " +
   "edges: if sub-task X must finish before sub-task Y can start, add an edge {fromIndex: X, toIndex: Y}. " +
   "Sub-tasks with no incoming edge run in parallel, so only add edges that are truly required. " +
+  "Give each sub-task a one-line acceptanceCriteria stating how to tell it's done. " +
   "Call the propose_plan tool exactly once with your nodes and edges, then stop. " +
   "Do NOT implement any of the work yourself — your only job is to propose the plan for human approval."
 
@@ -1323,6 +1324,8 @@ export const registerHandlers = (
           description: typeof n.description === "string" ? n.description : undefined,
           suggestedAssigneeId:
             typeof n.suggestedAssigneeId === "string" ? n.suggestedAssigneeId : null,
+          acceptanceCriteria:
+            typeof n.acceptanceCriteria === "string" ? n.acceptanceCriteria : undefined,
         })),
         edges: shape.edges.map((e: any) => ({ fromIndex: e.fromIndex, toIndex: e.toIndex })),
         rationale: typeof body.rationale === "string" ? body.rationale : null,
@@ -1362,10 +1365,13 @@ export const registerHandlers = (
         node.suggestedAssigneeId && repos.agents.get(node.suggestedAssigneeId)?.companyId === ctx.companyId
           ? [node.suggestedAssigneeId]
           : []
+      const description = node.acceptanceCriteria
+        ? `${node.description ?? ""}\n\nAcceptance criteria: ${node.acceptanceCriteria}`.trim()
+        : node.description ?? ""
       return repos.issues.create({
         companyId: ctx.companyId,
         title: node.title,
-        description: node.description ?? "",
+        description,
         status: "todo",
         parentId: root.id,
         assigneeIds: assignee,

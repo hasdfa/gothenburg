@@ -199,6 +199,11 @@ function PlanProposalCard({
                       {node.description}
                     </Text>
                   )}
+                  {node.acceptanceCriteria && (
+                    <Text size="1" color="green">
+                      ✓ done when: {node.acceptanceCriteria}
+                    </Text>
+                  )}
                   <Flex gap="2" align="center" wrap="wrap">
                     <Badge variant="soft" color="gray">
                       {agentName(node.suggestedAssigneeId)}

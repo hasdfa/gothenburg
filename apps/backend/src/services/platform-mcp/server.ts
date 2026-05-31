@@ -131,6 +131,7 @@ const tools = [
               title: { type: "string" },
               description: { type: "string" },
               suggestedAssigneeId: { type: "string", description: "Agent id, or omit to leave unassigned." },
+              acceptanceCriteria: { type: "string", description: "How to tell this sub-task is done (checked at the merge gate)." },
             },
             required: ["title"],
             additionalProperties: false,

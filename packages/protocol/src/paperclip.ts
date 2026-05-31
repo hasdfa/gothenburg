@@ -364,6 +364,8 @@ export const PlanNode = Schema.Struct({
   title: Schema.String,
   description: Schema.optional(Schema.String),
   suggestedAssigneeId: Schema.NullOr(Schema.String),
+  /** Optional "done when…" check the human verifies at the merge gate. */
+  acceptanceCriteria: Schema.optional(Schema.String),
 })
 export type PlanNode = typeof PlanNode.Type
 

@@ -27,6 +27,17 @@ const STATUS_KEYS: IssueStatus[] = [
   "cancelled",
 ]
 
+export type OrchestrationEffort = {
+  /** Total worker runs across the root + all children. */
+  runs: number
+  /** Total tool calls across those runs. */
+  toolCalls: number
+  /** Summed wall-clock of finished runs, in ms. */
+  durationMs: number
+  /** Summed dollar cost (0 until an ACP adapter surfaces tokens). */
+  cost: number
+}
+
 export type OrchestrationStatus = {
   rootId: string
   total: number
@@ -34,6 +45,7 @@ export type OrchestrationStatus = {
   inFlight: number
   ready: number
   blocked: number
+  effort: OrchestrationEffort
 }
 
 /**
@@ -328,6 +340,21 @@ export class Scheduler {
       number
     >
     for (const child of children) byStatus[child.status]++
+
+    // Effort roll-up across the root + every child. Tokens/cost stay 0 until an
+    // ACP adapter surfaces usage; runs/tool-calls/duration are real today.
+    const effort: OrchestrationEffort = { runs: 0, toolCalls: 0, durationMs: 0, cost: 0 }
+    for (const id of [rootId, ...children.map((c) => c.id)]) {
+      for (const run of this.repos.runs.list({ issueId: id })) {
+        effort.runs++
+        effort.toolCalls += run.toolCallCount || 0
+        effort.cost += run.cost || 0
+        if (run.startedAt && run.endedAt) {
+          effort.durationMs += Math.max(0, Date.parse(run.endedAt) - Date.parse(run.startedAt))
+        }
+      }
+    }
+
     return {
       rootId,
       total: children.length,
@@ -339,6 +366,7 @@ export class Scheduler {
         status: ["todo"],
         blocked: true,
       }).length,
+      effort,
     }
   }
 
