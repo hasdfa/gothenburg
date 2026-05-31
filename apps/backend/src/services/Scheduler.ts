@@ -1,4 +1,10 @@
-import { AUTO_MERGE_LABEL, BOARD_ASSIGNEE_ID, type Issue, type IssueStatus } from "@gothenburg/protocol"
+import {
+  AUTO_MERGE_LABEL,
+  AUTOPILOT_LABEL,
+  BOARD_ASSIGNEE_ID,
+  type Issue,
+  type IssueStatus,
+} from "@gothenburg/protocol"
 import type { Repos } from "./Repos.js"
 
 const isResolved = (s: IssueStatus): boolean => s === "done" || s === "cancelled"
@@ -298,7 +304,7 @@ export class Scheduler {
       if (children.length === 0) break
       if (!children.every((c) => isResolved(c.status))) break
 
-      if (parent.labels.includes(AUTO_MERGE_LABEL)) {
+      if (parent.labels.includes(AUTO_MERGE_LABEL) || parent.labels.includes(AUTOPILOT_LABEL)) {
         this.repos.issues.update(parent.id, { status: "done" })
         if (parent.parentId && this.active.has(parent.parentId)) this.tick(parent.parentId)
         pid = parent.parentId // bubble the completion up

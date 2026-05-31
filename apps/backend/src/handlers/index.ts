@@ -6,6 +6,7 @@ import type { AcpRegistryService } from "../services/AcpRegistry.js"
 import type { AcpClientPool } from "../services/AcpClientPool.js"
 import type { Scheduler } from "../services/Scheduler.js"
 import {
+  AUTOPILOT_LABEL,
   BOARD_ASSIGNEE_ID,
   IssueBulkDeleteBody,
   IssueBulkUpdateBody,
@@ -1285,6 +1286,63 @@ export const registerHandlers = (
     return { ok: true, nodes, edges: edgeList }
   }
 
+  // Fan a pending plan out into child issues + blocks edges and kick off
+  // execution. Shared by the manual approve route and autopilot auto-approval.
+  // Fans out through the repos directly (NOT the HTTP create path) so the
+  // create-time auto-run never fires — the Scheduler is the sole authority on
+  // which card runs when, gated by the blocks edges.
+  const applyPlanApproval = (
+    companyId: string,
+    proposal: NonNullable<ReturnType<typeof repos.planProposals.get>>,
+    decidedBy: string,
+    auto: boolean
+  ): { ok: true; value: unknown } | { ok: false; message: string } => {
+    const root = repos.issues.get(proposal.rootIssueId)
+    if (!root) return { ok: false, message: "root issue no longer exists" }
+
+    const createdIssues = proposal.nodes.map((node) => {
+      const assignee =
+        node.suggestedAssigneeId && repos.agents.get(node.suggestedAssigneeId)?.companyId === companyId
+          ? [node.suggestedAssigneeId]
+          : []
+      const description = node.acceptanceCriteria
+        ? `${node.description ?? ""}\n\nAcceptance criteria: ${node.acceptanceCriteria}`.trim()
+        : node.description ?? ""
+      return repos.issues.create({
+        companyId,
+        title: node.title,
+        description,
+        status: "todo",
+        parentId: root.id,
+        assigneeIds: assignee,
+      })
+    })
+    for (const edge of proposal.edges) {
+      repos.issueRelations.create(
+        companyId,
+        createdIssues[edge.fromIndex].id,
+        createdIssues[edge.toIndex].id,
+        "blocks"
+      )
+    }
+    if (root.status !== "in_progress" && !repos.issues.isTerminal(root)) {
+      repos.issues.update(root.id, { status: "in_progress" })
+    }
+    const updated = repos.planProposals.setStatus(proposal.id, "approved", decidedBy)
+    repos.activity.create({
+      companyId,
+      actorId: decidedBy,
+      actorType: auto ? "system" : "human",
+      actorName: auto ? "Autopilot" : "Board",
+      action: `${auto ? "auto-approved" : "approved"} a ${proposal.nodes.length}-step plan for`,
+      targetType: "issue",
+      targetId: root.id,
+      targetName: root.identifier,
+    })
+    const orchestration = hooks.scheduler?.start(companyId, root.id) ?? null
+    return { ok: true, value: { proposal: updated, issues: createdIssues, orchestration, auto } }
+  }
+
   router.get("/api/plan-proposals", (ctx) => {
     const status = ctx.query.get("status") as "pending" | "approved" | "rejected" | null
     const rootIssueId = ctx.query.get("rootIssueId") ?? undefined
@@ -1342,6 +1400,11 @@ export const registerHandlers = (
           targetName: root.identifier,
         })
       }
+      // Autopilot: skip the human plan gate — auto-approve and start immediately.
+      if (root.labels.includes(AUTOPILOT_LABEL)) {
+        const result = applyPlanApproval(ctx.companyId, created, "system", true)
+        return sendJson(ctx.res, 201, result.ok ? result.value : created)
+      }
       sendJson(ctx.res, 201, created)
     } catch (err) {
       if (!handleHttpError(ctx, err)) throw err
@@ -1354,54 +1417,9 @@ export const registerHandlers = (
     if (proposal.status !== "pending") {
       return sendError(ctx.res, 400, "invalid_state", `proposal is already ${proposal.status}`)
     }
-    const root = repos.issues.get(proposal.rootIssueId)
-    if (!root) return sendError(ctx.res, 404, "not_found", "root issue no longer exists")
-
-    // Fan out through the repos directly (NOT the HTTP create path) so the
-    // create-time auto-run never fires — the Scheduler is the sole authority on
-    // which card runs when, gated by the blocks edges we add below.
-    const createdIssues = proposal.nodes.map((node) => {
-      const assignee =
-        node.suggestedAssigneeId && repos.agents.get(node.suggestedAssigneeId)?.companyId === ctx.companyId
-          ? [node.suggestedAssigneeId]
-          : []
-      const description = node.acceptanceCriteria
-        ? `${node.description ?? ""}\n\nAcceptance criteria: ${node.acceptanceCriteria}`.trim()
-        : node.description ?? ""
-      return repos.issues.create({
-        companyId: ctx.companyId,
-        title: node.title,
-        description,
-        status: "todo",
-        parentId: root.id,
-        assigneeIds: assignee,
-      })
-    })
-    for (const edge of proposal.edges) {
-      repos.issueRelations.create(
-        ctx.companyId,
-        createdIssues[edge.fromIndex].id,
-        createdIssues[edge.toIndex].id,
-        "blocks"
-      )
-    }
-    if (root.status !== "in_progress" && !repos.issues.isTerminal(root)) {
-      repos.issues.update(root.id, { status: "in_progress" })
-    }
-    const updated = repos.planProposals.setStatus(proposal.id, "approved", BOARD_ASSIGNEE_ID)
-    repos.activity.create({
-      companyId: ctx.companyId,
-      actorId: BOARD_ASSIGNEE_ID,
-      actorType: "human",
-      actorName: "Board",
-      action: `approved a ${proposal.nodes.length}-step plan for`,
-      targetType: "issue",
-      targetId: root.id,
-      targetName: root.identifier,
-    })
-    // Kick off execution: the scheduler picks up the unblocked roots of the DAG.
-    const orchestration = hooks.scheduler?.start(ctx.companyId, root.id) ?? null
-    sendJson(ctx.res, 200, { proposal: updated, issues: createdIssues, orchestration })
+    const result = applyPlanApproval(ctx.companyId, proposal, BOARD_ASSIGNEE_ID, false)
+    if (!result.ok) return sendError(ctx.res, 404, "not_found", result.message)
+    sendJson(ctx.res, 200, result.value)
   })
 
   router.post("/api/plan-proposals/:proposalId/reject", async (ctx) => {

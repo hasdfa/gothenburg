@@ -426,6 +426,13 @@ export type MergeProposal = typeof MergeProposal.Type
 /** Label on a parent issue that opts it into auto-completion when all children resolve. */
 export const AUTO_MERGE_LABEL = "auto-merge"
 
+/**
+ * Label that puts an orchestration on full autopilot: plan proposals are
+ * auto-approved (no human plan gate) and the merge auto-completes — a task runs
+ * end-to-end with zero human touches. Opt-in per root issue.
+ */
+export const AUTOPILOT_LABEL = "autopilot"
+
 // ============ GOALS ============
 
 export const Goal = Schema.Struct({
