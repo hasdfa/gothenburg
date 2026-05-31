@@ -3,6 +3,7 @@ import {
   PAPERCLIP_COMPANY_QUERY,
   type Agent,
   type AgentConfiguration,
+  type AutonomyMode,
   type AcpRegistry,
   type AcpRegistryAgent,
   type Company,
@@ -116,6 +117,9 @@ export const api = {
     get: () => request<Company>("GET", "/company"),
     update: (patch: Partial<Pick<Company, "name" | "slug" | "mission" | "logoUrl">>) =>
       request<Company>("PATCH", "/company", patch),
+    getSettings: () => request<{ autonomyMode: AutonomyMode }>("GET", "/company/settings"),
+    setAutonomyMode: (autonomyMode: AutonomyMode) =>
+      request<{ autonomyMode: AutonomyMode }>("PATCH", "/company/settings", { autonomyMode }),
   },
   agentConfigurations: {
     list: () => request<AgentConfiguration[]>("GET", "/agent-configurations"),

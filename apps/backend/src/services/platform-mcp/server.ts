@@ -156,6 +156,30 @@ const tools = [
     },
   },
   {
+    name: "acquire_file_lock",
+    description:
+      "Optional. Before writing files that a sibling sub-task might also write, acquire advisory locks on " +
+      "those paths so writes are serialized. Returns {ok:true} if granted, or {ok:false, conflicts} if " +
+      "another task holds them — in that case wait and retry. Only needed when the orchestrator says two " +
+      "parallel sub-tasks share a file; skip it otherwise.",
+    inputSchema: {
+      type: "object",
+      properties: { paths: { type: "array", items: { type: "string" } } },
+      required: ["paths"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "release_file_lock",
+    description: "Release advisory file locks you acquired with acquire_file_lock once you're done writing.",
+    inputSchema: {
+      type: "object",
+      properties: { paths: { type: "array", items: { type: "string" } } },
+      required: ["paths"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "propose_merge",
     description:
       "Once all sub-tasks of your current issue are complete, call this with a concise integration " +
@@ -301,6 +325,14 @@ const handleCall = async (
         rationale: args.rationale ?? null,
       })
       return ok(created)
+    }
+    case "acquire_file_lock": {
+      if (!ISSUE_ID) return fail("no current issue in context")
+      return ok(await apiCall("POST", "/locks/acquire", { holder: ISSUE_ID, paths: args.paths ?? [] }))
+    }
+    case "release_file_lock": {
+      if (!ISSUE_ID) return fail("no current issue in context")
+      return ok(await apiCall("POST", "/locks/release", { holder: ISSUE_ID, paths: args.paths ?? [] }))
     }
     case "propose_merge": {
       if (!ISSUE_ID) return fail("no current issue in context to merge")

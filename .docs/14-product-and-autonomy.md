@@ -36,13 +36,15 @@ It is a **company of AI agents you operate like a board**, not a chatbot you pro
 
 ## Autonomy assessment (honest, measured)
 
-Autonomy is **a dial, set per task** by labels:
+Autonomy is **a dial** — set as the company default on the **Settings** page (`/api/company/settings`) and overridable per-task by an issue label:
 
-| Mode | Label | Human touches *after kickoff* | Use when |
+| Mode | Per-issue label | Human touches *after kickoff* | Use when |
 |------|-------|-------------------------------|----------|
 | **Full-gated** (default) | — | **2** — approve plan, approve merge | High-stakes / unfamiliar work |
 | **Auto-merge** | `auto-merge` | **1** — approve plan | Plan needs a look; results trusted |
 | **Autopilot** | `autopilot` | **0** | Routine / low-risk / trusted loops |
+
+A per-issue label always wins over the company default, so a mostly-gated company can let one routine pipeline run on autopilot (and vice-versa).
 
 ### Measured (real Codex, this verification)
 - **Autopilot run** — kickoff → done in **~78s, 0 approvals**: plan auto-approved (`decidedBy: system`), 3 sub-tasks fanned out and executed in parallel, **21 real tool calls**, root auto-merged, real files produced. No human in the loop after handing over the objective.
@@ -55,17 +57,17 @@ Decomposition (LLM), worker assignment, scheduling, parallelization gated by the
 ### What still needs a human (by design or as a current limit)
 - **Kickoff** — someone hands over the objective. Inherent: the system doesn't invent its own goals.
 - **The two gates** — in gated mode, plan + merge approval. This is a *safety choice*, removable via autopilot.
-- **Genuinely-stuck work** — after the retry ceiling a card is **escalated** to the human board (it does not loop forever, and it does not autonomously replan the subtree — that's a deferred v2).
+- **Genuinely-stuck work** — a failed card is first **retried**, then handed to the **orchestrator/CEO agent to recover** (fix it, or `propose_plan` to break it down, or comment), and only escalated to a human if that also fails. So the human sees a card *only after* automated retry **and** an autonomous recovery attempt both fail — bounded, never an infinite loop.
 - **Acceptance judgement** — criteria are authored per sub-task and shown, but a human verifies them at the merge gate (no LLM auto-judge yet).
 
 ### Where it sits on an autonomy scale
-Roughly **Level 4 of 5** (high autonomy within a bounded domain, with optional oversight): it can take a task from one issue to done with **zero intervention**, and it escalates what it can't handle. It is **not** Level 5 — it needs the objective handed to it, can't recover from every failure, and (wisely) keeps humans at the plan/merge seams for consequential work.
+Roughly **Level 4 of 5** (high autonomy within a bounded domain, with optional oversight): it can take a task from one issue to done with **zero intervention**, **self-heals failures** (retry → CEO recovery/replan) before asking for help, and escalates only what it genuinely can't handle. It is **not** Level 5 — it needs the objective handed to it, its recovery is bounded (not unlimited self-repair), and (wisely) keeps humans at the plan/merge seams for consequential work.
 
 ## Honest limits / risks
 - **Plan quality is the ceiling.** A bad decomposition cascades; the plan gate is the safeguard, so autopilot trades safety for hands-off speed — use it for routine work.
-- **No autonomous mid-failure replan yet** (retry → escalate covers it for now).
 - **Cost is approximate.** ACP doesn't surface tokens, so "effort" is runs / tool-calls / agent-time, not dollars.
-- **Parallel file-write safety** relies on the orchestrator partitioning work (or opt-in per-run isolation); it isn't enforced.
+- **Parallel file-write safety** defaults to the orchestrator partitioning work (or opt-in per-run isolation); for unavoidable overlaps there are **opt-in advisory file locks** (`acquire_file_lock`/`release_file_lock`), but they're cooperative (agents must call them), not filesystem-enforced.
+- **Recovery is bounded, not infinite** — one CEO recovery attempt; deeper self-healing (multi-round replan) is future work.
 - **MVP scope**: single company, no auth, localhost.
 
 ## Bottom line

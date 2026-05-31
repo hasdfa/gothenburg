@@ -3,6 +3,7 @@ import { activityRepo } from "../repos/activity.js"
 import { agentConfigurationRepo } from "../repos/agentConfigurations.js"
 import { agentRepo } from "../repos/agents.js"
 import { companyRepo } from "../repos/companies.js"
+import { companySettingsRepo } from "../repos/companySettings.js"
 import { goalRepo } from "../repos/goals.js"
 import { hireProposalRepo } from "../repos/hireProposals.js"
 import { issueRelationRepo } from "../repos/issueRelations.js"
@@ -16,6 +17,7 @@ import { runRepo } from "../repos/runs.js"
 
 export const buildRepos = (db: DB) => ({
   companies: companyRepo(db),
+  companySettings: companySettingsRepo(db),
   agentConfigurations: agentConfigurationRepo(db),
   agents: agentRepo(db),
   mcpServers: mcpServerRepo(db),

@@ -1,0 +1,31 @@
+.page {
+  max-width: 720px;
+}
+
+.modeCard {
+  padding: 14px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.modeCard:hover {
+  border-color: var(--gray-a6);
+}
+
+.active {
+  border-color: var(--green-7);
+}
+
+.radio {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid var(--gray-8);
+}
+
+.radioOn {
+  border-color: var(--green-9);
+  background: var(--green-9);
+  box-shadow: inset 0 0 0 3px var(--color-panel-solid);
+}

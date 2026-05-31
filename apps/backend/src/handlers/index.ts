@@ -63,6 +63,9 @@ const DECOMPOSE_PROMPT =
   "edges: if sub-task X must finish before sub-task Y can start, add an edge {fromIndex: X, toIndex: Y}. " +
   "Sub-tasks with no incoming edge run in parallel, so only add edges that are truly required. " +
   "Give each sub-task a one-line acceptanceCriteria stating how to tell it's done. " +
+  "Prefer partitioning files so parallel sub-tasks never write the same file; if an overlap is " +
+  "unavoidable, either add a blocks edge to serialize them or tell those sub-tasks to use " +
+  "acquire_file_lock / release_file_lock around the shared write. " +
   "Call the propose_plan tool exactly once with your nodes and edges, then stop. " +
   "Do NOT implement any of the work yourself — your only job is to propose the plan for human approval."
 
@@ -72,6 +75,14 @@ const AGGREGATE_PROMPT =
   "to see what each produced — then call propose_merge exactly once with a concise integration summary: " +
   "what was accomplished across the sub-tasks and whether the original objective is met. Do NOT start any " +
   "new work; only summarize for the human's final approval, then stop."
+
+/** Handed to an orchestrator/CEO when a delegated sub-task fails past its retries. */
+const RECOVER_PROMPT =
+  "A sub-task you are responsible for has FAILED repeatedly and automatic retries are exhausted. " +
+  "Use read_issue to review it, then recover in the cheapest way that works: if it's a quick fix, " +
+  "complete the sub-task yourself now; if it needs breaking down, call propose_plan to split THIS " +
+  "issue into smaller sub-tasks; if it is genuinely blocked, call add_comment explaining the blocker " +
+  "for a human. Then stop."
 
 export type HandlerHooks = {
   /** Called after companies CRUD mutates the company list. */
@@ -301,6 +312,24 @@ export const registerHandlers = (
       })
       return result.ok
     })
+    // On retry-exhaustion, hand the failed card to the nearest orchestrator/CEO
+    // (an ancestor with an agent assignee) to fix / replan / reassign before any
+    // human escalation.
+    scheduler.configureRecoveryHandler((companyId, card, error) => {
+      let cursor = card.parentId ? repos.issues.get(card.parentId) : null
+      let orchestrator: string | null = null
+      for (let hops = 0; cursor && hops < 12; hops++) {
+        const found = cursor.assigneeIds.find(
+          (id) => id !== BOARD_ASSIGNEE_ID && repos.agents.get(id)?.companyId === companyId
+        )
+        if (found) { orchestrator = found; break }
+        cursor = cursor.parentId ? repos.issues.get(cursor.parentId) : null
+      }
+      if (!orchestrator) return false
+      const prompt = `${RECOVER_PROMPT}\n\nFailed sub-task: "${card.title}" (${card.identifier}). Error: ${error ?? "unknown"}.`
+      const result = tryStartRun(companyId, orchestrator, card.id, { prompt, trigger: "manual" })
+      return result.ok
+    })
     pool.onSettled((runId) => scheduler.handleSettled(runId))
   }
 
@@ -379,6 +408,20 @@ export const registerHandlers = (
     const company = repos.companies.update(ctx.companyId, body ?? {})
     if (!company) return sendError(ctx.res, 404, "not_found", "company not found")
     sendJson(ctx.res, 200, company)
+  })
+
+  // Company default autonomy posture (the safeguards-vs-speed dial).
+  router.get("/api/company/settings", (ctx) => {
+    sendJson(ctx.res, 200, { autonomyMode: repos.companySettings.getAutonomyMode(ctx.companyId) })
+  })
+
+  router.patch("/api/company/settings", async (ctx) => {
+    const body = await ctx.body()
+    if (!["gated", "auto-merge", "autopilot"].includes(body?.autonomyMode)) {
+      return sendError(ctx.res, 400, "validation_failed", "autonomyMode must be gated|auto-merge|autopilot")
+    }
+    const autonomyMode = repos.companySettings.setAutonomyMode(ctx.companyId, body.autonomyMode)
+    sendJson(ctx.res, 200, { autonomyMode })
   })
 
   // ============ AGENT CONFIGURATIONS ============
@@ -1401,7 +1444,11 @@ export const registerHandlers = (
         })
       }
       // Autopilot: skip the human plan gate — auto-approve and start immediately.
-      if (root.labels.includes(AUTOPILOT_LABEL)) {
+      // Opt in per-issue (label) or via the company default autonomy mode.
+      const autopilot =
+        root.labels.includes(AUTOPILOT_LABEL) ||
+        repos.companySettings.getAutonomyMode(ctx.companyId) === "autopilot"
+      if (autopilot) {
         const result = applyPlanApproval(ctx.companyId, created, "system", true)
         return sendJson(ctx.res, 201, result.ok ? result.value : created)
       }
@@ -1597,6 +1644,58 @@ export const registerHandlers = (
   // All blocks-edges for the company (board renders the DAG from these).
   router.get("/api/relations", (ctx) => {
     sendJson(ctx.res, 200, repos.issueRelations.listForCompany(ctx.companyId))
+  })
+
+  // ============ VIRTUAL FILE LOCKS (opt-in) ============
+  // Cooperative advisory locks so parallel workers can serialize writes to
+  // shared files WHEN a task needs it. Off by default (agents only call the
+  // acquire/release tools when the orchestrator tells them to). In-memory,
+  // keyed `companyId:path` → holder issueId; a lock whose holder issue is
+  // resolved is reclaimable, so a crashed worker can't deadlock the path.
+  const fileLocks = new Map<string, string>()
+  const lockKey = (companyId: string, path: string) => `${companyId}::${path.trim()}`
+
+  router.post("/api/locks/acquire", async (ctx) => {
+    const body = await ctx.body()
+    const holder = typeof body?.holder === "string" ? body.holder : null
+    const paths: string[] = Array.isArray(body?.paths) ? body.paths.filter((p: unknown) => typeof p === "string") : []
+    if (!holder || paths.length === 0) {
+      return sendError(ctx.res, 400, "validation_failed", "holder + non-empty paths required")
+    }
+    const conflicts: Array<{ path: string; heldBy: string }> = []
+    for (const path of paths) {
+      const current = fileLocks.get(lockKey(ctx.companyId, path))
+      if (current && current !== holder) {
+        const holderIssue = repos.issues.get(current)
+        if (holderIssue && !repos.issues.isTerminal(holderIssue)) conflicts.push({ path, heldBy: current })
+      }
+    }
+    if (conflicts.length > 0) return sendJson(ctx.res, 200, { ok: false, conflicts })
+    for (const path of paths) fileLocks.set(lockKey(ctx.companyId, path), holder)
+    sendJson(ctx.res, 200, { ok: true, granted: paths })
+  })
+
+  router.post("/api/locks/release", async (ctx) => {
+    const body = await ctx.body()
+    const holder = typeof body?.holder === "string" ? body.holder : null
+    const paths: string[] = Array.isArray(body?.paths) ? body.paths.filter((p: unknown) => typeof p === "string") : []
+    let released = 0
+    for (const path of paths) {
+      const key = lockKey(ctx.companyId, path)
+      if (fileLocks.get(key) === holder) {
+        fileLocks.delete(key)
+        released++
+      }
+    }
+    sendJson(ctx.res, 200, { ok: true, released })
+  })
+
+  router.get("/api/locks", (ctx) => {
+    const prefix = `${ctx.companyId}::`
+    const held = [...fileLocks.entries()]
+      .filter(([k]) => k.startsWith(prefix))
+      .map(([k, holder]) => ({ path: k.slice(prefix.length), heldBy: holder }))
+    sendJson(ctx.res, 200, held)
   })
 
   // ============ ACTIVITY ============

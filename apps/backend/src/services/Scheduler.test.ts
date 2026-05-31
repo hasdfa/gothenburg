@@ -307,6 +307,44 @@ describe("Scheduler — board-as-state-machine (M1)", () => {
       expect(repos.issues.get(card.id)!.assigneeIds).toEqual(["human-board"])
     }))
 
+  it("CEO recovery: exhausted retries hand off to the orchestrator before escalating", () =>
+    withCtx(({ repos, companyId, starter }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      const worker = repos.agents.create({ companyId, name: "W", role: "Engineer" })
+      const card = repos.issues.create({
+        companyId,
+        title: "Flaky card",
+        status: "todo",
+        parentId: root.id,
+        assigneeIds: [worker.id],
+      })
+      const recoverCalls: string[] = []
+      const scheduler = new Scheduler(repos, { maxRetries: 0, maxRecoveries: 1 })
+      scheduler.configure(starter)
+      scheduler.configureRecoveryHandler((_c, c) => {
+        recoverCalls.push(c.id)
+        return true // pretend the CEO took over
+      })
+      scheduler.start(companyId, root.id)
+
+      const fail = () => {
+        const run = repos.runs.list({ companyId, issueId: card.id }).find((r) => r.status === "running")
+        if (!run) return
+        repos.runs.finish(run.id, "failed", null, "boom")
+        scheduler.handleSettled(run.id)
+      }
+
+      fail() // retries=0 → straight to recovery
+      expect(recoverCalls).toEqual([card.id]) // CEO recovery invoked
+      expect(repos.issues.get(card.id)!.assigneeIds).toEqual([worker.id]) // NOT escalated to human yet
+
+      // The recovery run also fails → recovery budget exhausted → escalate human.
+      const recoveryRun = repos.runs.create({ agentId: worker.id, issueId: card.id })
+      repos.runs.finish(recoveryRun.id, "failed", null, "boom again")
+      scheduler.handleSettled(recoveryRun.id)
+      expect(repos.issues.get(card.id)!.assigneeIds).toEqual(["human-board"]) // now escalated
+    }))
+
   it("T5.2 caps cumulative runs per orchestration and escalates once", () =>
     withCtx(({ repos, companyId, starter, startCalls, complete }) => {
       const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })

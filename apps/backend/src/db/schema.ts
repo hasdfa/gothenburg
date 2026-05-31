@@ -200,6 +200,11 @@ CREATE TABLE IF NOT EXISTS plan_proposals (
 CREATE INDEX IF NOT EXISTS idx_plan_proposals_company_status ON plan_proposals(company_id, status);
 CREATE INDEX IF NOT EXISTS idx_plan_proposals_root ON plan_proposals(root_issue_id);
 
+CREATE TABLE IF NOT EXISTS company_settings (
+  company_id TEXT PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+  autonomy_mode TEXT NOT NULL DEFAULT 'gated'
+);
+
 CREATE TABLE IF NOT EXISTS merge_proposals (
   id TEXT PRIMARY KEY,
   company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,

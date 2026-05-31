@@ -75,6 +75,13 @@ export class Scheduler {
    * skips the built-in compiled-summary proposal. Returns false → fall back.
    */
   private onMergeReady: ((companyId: string, parent: Issue) => boolean) | null = null
+  /**
+   * Optional hook fired when a card exhausts its retries. If it handles the
+   * recovery (returns true) — e.g. by launching an orchestrator/CEO run that
+   * fixes, replans, or reassigns the card — the scheduler skips human
+   * escalation. Returns false → escalate to the human board.
+   */
+  private onRecover: ((companyId: string, card: Issue, error: string | null) => boolean) | null = null
   /** rootIssueId → companyId for every active orchestration. */
   private active = new Map<string, string>()
   /** Reentrancy guard so a settle-triggered tick can't recurse into itself. */
@@ -82,9 +89,12 @@ export class Scheduler {
   private maxConcurrency: number
   private autoAdvanceReview: boolean
   private maxRetries: number
+  private maxRecoveries: number
   private maxRuns: number
   /** issueId → failed-run attempts so far (in-memory; resets on restart). */
   private retries = new Map<string, number>()
+  /** issueId → CEO-recovery attempts so far. */
+  private recoveries = new Map<string, number>()
   /** rootId → cumulative worker runs started for that orchestration. */
   private runCounts = new Map<string, number>()
   /** rootIds whose budget-cap escalation has already been logged (log once). */
@@ -97,6 +107,7 @@ export class Scheduler {
       maxConcurrency?: number
       autoAdvanceReview?: boolean
       maxRetries?: number
+      maxRecoveries?: number
       maxRuns?: number
     } = {}
   ) {
@@ -108,6 +119,9 @@ export class Scheduler {
     // M5 failure policy: a failed card is retried this many times before being
     // escalated to the human board.
     this.maxRetries = Math.max(0, opts.maxRetries ?? 1)
+    // After retries are exhausted, ask the orchestrator/CEO to recover this many
+    // times before escalating to a human.
+    this.maxRecoveries = Math.max(0, opts.maxRecoveries ?? 1)
     // M5 budget: ACP doesn't surface tokens, so we cap cumulative worker runs
     // per orchestration as a runaway backstop. Hitting it halts new starts and
     // escalates to the human instead of silently looping.
@@ -122,6 +136,11 @@ export class Scheduler {
   /** Wire the merge-gate handler (see `onMergeReady`). Optional. */
   configureMergeHandler(fn: (companyId: string, parent: Issue) => boolean): void {
     this.onMergeReady = fn
+  }
+
+  /** Wire the failure-recovery handler (see `onRecover`). Optional. */
+  configureRecoveryHandler(fn: (companyId: string, card: Issue, error: string | null) => boolean): void {
+    this.onRecover = fn
   }
 
   /** Begin orchestrating a root issue: register it and run an immediate tick. */
@@ -228,11 +247,12 @@ export class Scheduler {
     // Failure policy (M5): retry a failed worker a bounded number of times, then
     // escalate to the human board. Don't advance/propagate on failure.
     if (run.status === "failed") {
-      this.handleFailure(issue, run.agentId)
+      this.handleFailure(issue, run.agentId, run.errorMessage ?? null)
       return
     }
-    // A successful (or cancelled) run clears any prior failure count for the card.
+    // A successful (or cancelled) run clears any prior failure/recovery counts.
     this.retries.delete(issue.id)
+    this.recoveries.delete(issue.id)
     // The pool already moved a successfully-completed card `in_progress → in_review`.
     // With no review gate (M1), promote it to `done` so dependent cards unblock.
     if (this.autoAdvanceReview && run.status === "completed" && issue.status === "in_review") {
@@ -251,41 +271,48 @@ export class Scheduler {
    * it to the human board — reassigning it to `human-board` and leaving it as an
    * unsatisfied blocker so downstream work stays gated until a human intervenes.
    */
-  private handleFailure(issue: Issue, agentId: string | null): void {
+  private handleFailure(issue: Issue, agentId: string | null, error: string | null): void {
     if (agentId) this.repos.agents.setStatus(agentId, "idle")
-    const attempts = this.retries.get(issue.id) ?? 0
-
-    if (attempts < this.maxRetries) {
-      this.retries.set(issue.id, attempts + 1)
-      this.repos.issues.update(issue.id, { status: "todo" }) // re-queue for the scheduler
+    const log = (action: string) =>
       this.repos.activity.create({
         companyId: issue.companyId,
         actorId: "system",
         actorType: "system",
         actorName: "Scheduler",
-        action: `retrying after failure (attempt ${attempts + 1}/${this.maxRetries})`,
+        action,
         targetType: "issue",
         targetId: issue.id,
         targetName: issue.identifier,
       })
+
+    // 1) Retry the same worker a bounded number of times.
+    const attempts = this.retries.get(issue.id) ?? 0
+    if (attempts < this.maxRetries) {
+      this.retries.set(issue.id, attempts + 1)
+      this.repos.issues.update(issue.id, { status: "todo" }) // re-queue for the scheduler
+      log(`retrying after failure (attempt ${attempts + 1}/${this.maxRetries})`)
       if (issue.parentId && this.active.has(issue.parentId)) this.tick(issue.parentId)
       return
     }
 
-    // Out of retries → escalate. Hand to the human board and re-queue as a
-    // blocker (the scheduler won't auto-run a human-board card).
+    // 2) Retries exhausted → ask the orchestrator/CEO to recover (fix / replan /
+    //    reassign) a bounded number of times before involving a human.
+    const recoveries = this.recoveries.get(issue.id) ?? 0
+    if (recoveries < this.maxRecoveries && this.onRecover) {
+      this.recoveries.set(issue.id, recoveries + 1)
+      this.retries.delete(issue.id) // a recovery run gets a fresh retry budget
+      const handled = this.onRecover(issue.companyId, issue, error)
+      if (handled) {
+        log(`failed ${this.maxRetries + 1}× — handed to the orchestrator to recover`)
+        return
+      }
+    }
+
+    // 3) No (more) autonomous recovery → escalate to the human board, re-queued
+    //    as a blocker (the scheduler won't auto-run a human-board card).
     this.retries.delete(issue.id)
     this.repos.issues.update(issue.id, { status: "todo", assigneeIds: [BOARD_ASSIGNEE_ID] })
-    this.repos.activity.create({
-      companyId: issue.companyId,
-      actorId: "system",
-      actorType: "system",
-      actorName: "Scheduler",
-      action: `escalated to the board after ${this.maxRetries + 1} failed attempts`,
-      targetType: "issue",
-      targetId: issue.id,
-      targetName: issue.identifier,
-    })
+    log(`escalated to the board after exhausting retries${this.onRecover ? " and recovery" : ""}`)
   }
 
   /**
@@ -304,7 +331,14 @@ export class Scheduler {
       if (children.length === 0) break
       if (!children.every((c) => isResolved(c.status))) break
 
-      if (parent.labels.includes(AUTO_MERGE_LABEL) || parent.labels.includes(AUTOPILOT_LABEL)) {
+      // Auto-complete if the card opts in by label, or the company default does.
+      const mode = this.repos.companySettings.getAutonomyMode(companyId)
+      const autoComplete =
+        parent.labels.includes(AUTO_MERGE_LABEL) ||
+        parent.labels.includes(AUTOPILOT_LABEL) ||
+        mode === "auto-merge" ||
+        mode === "autopilot"
+      if (autoComplete) {
         this.repos.issues.update(parent.id, { status: "done" })
         if (parent.parentId && this.active.has(parent.parentId)) this.tick(parent.parentId)
         pid = parent.parentId // bubble the completion up

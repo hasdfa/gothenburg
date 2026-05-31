@@ -433,6 +433,14 @@ export const AUTO_MERGE_LABEL = "auto-merge"
  */
 export const AUTOPILOT_LABEL = "autopilot"
 
+/**
+ * Company-level default safeguard posture, used when an issue carries no
+ * autonomy label. `gated` = approve plan + merge; `auto-merge` = approve plan
+ * only; `autopilot` = zero human gates. A per-issue label always overrides this.
+ */
+export const AutonomyMode = Schema.Literal("gated", "auto-merge", "autopilot")
+export type AutonomyMode = typeof AutonomyMode.Type
+
 // ============ GOALS ============
 
 export const Goal = Schema.Struct({
