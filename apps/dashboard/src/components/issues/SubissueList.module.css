@@ -1,0 +1,30 @@
+.wrap {
+  padding: 12px;
+  border: 1px solid var(--gray-4);
+  border-radius: 8px;
+  background: var(--gray-2);
+}
+
+.row {
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 94px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.link {
+  color: var(--gray-12);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link:hover {
+  color: var(--iris-11);
+}
+
+.input {
+  flex: 1;
+}

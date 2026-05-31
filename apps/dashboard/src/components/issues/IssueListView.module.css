@@ -1,0 +1,152 @@
+.list {
+  overflow: hidden;
+  border: 1px solid var(--gray-4);
+  border-radius: 8px;
+  background: var(--gray-1);
+}
+
+.headerRow,
+.row {
+  display: grid;
+  grid-template-columns: 34px minmax(280px, 1fr) 108px 110px 84px 122px 130px 32px;
+  gap: 10px;
+  align-items: center;
+}
+
+.headerRow {
+  min-height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--gray-4);
+  background: var(--gray-2);
+}
+
+.row {
+  min-height: 54px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--gray-4);
+  cursor: default;
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row:hover {
+  background: var(--gray-2);
+}
+
+.rowSelected {
+  background: color-mix(in srgb, var(--iris-3) 52%, transparent);
+  box-shadow: inset 2px 0 0 var(--iris-9);
+}
+
+.selectCell {
+  display: flex;
+  justify-content: center;
+}
+
+.issueCell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.titleStack {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.titleLink {
+  color: var(--gray-12);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleLink:hover {
+  color: var(--iris-11);
+}
+
+.identifier {
+  font-variant-numeric: tabular-nums;
+}
+
+.emptyValue,
+.valueChip,
+.inlineAction {
+  min-height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--gray-11);
+  background: var(--gray-3);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inlineAction {
+  min-width: 22px;
+  justify-content: center;
+  opacity: 0.45;
+}
+
+.row:hover .inlineAction,
+.inlineAction:hover {
+  opacity: 1;
+}
+
+.emptyValue {
+  color: var(--gray-9);
+  border: 1px dashed var(--gray-6);
+  background: transparent;
+}
+
+.valueChip:hover,
+.inlineAction:hover {
+  color: var(--gray-12);
+  background: var(--gray-4);
+}
+
+.overdue {
+  color: var(--red-11);
+  background: color-mix(in srgb, var(--red-3) 70%, transparent);
+}
+
+.iconButton {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gray-10);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.iconButton:hover {
+  background: var(--gray-4);
+  color: var(--gray-12);
+}
+
+@media (max-width: 1120px) {
+  .headerRow,
+  .row {
+    grid-template-columns: 34px minmax(260px, 1fr) 96px 96px 80px 110px 32px;
+  }
+
+  .headerRow > :nth-child(7),
+  .row > :nth-child(7) {
+    display: none;
+  }
+}

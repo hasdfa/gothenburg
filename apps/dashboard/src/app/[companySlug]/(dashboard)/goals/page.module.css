@@ -1,0 +1,22 @@
+.page {
+  max-width: 800px;
+}
+
+.goalList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.goalCard {
+  padding: 16px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.goalCard:hover {
+  border-color: var(--gray-6);
+  background: var(--gray-3);
+}

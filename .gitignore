@@ -3,7 +3,9 @@ dist
 .nx
 *.tsbuildinfo
 .next
-.env.local
+.env
+.env.*
+infra/openviking/ov.conf
 *.db
 .claude/
 .context/

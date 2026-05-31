@@ -1,0 +1,55 @@
+.page {
+  max-width: 800px;
+}
+
+.proposal {
+  padding: 16px;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  row-gap: 8px;
+  column-gap: 16px;
+  align-items: start;
+}
+
+.sectionLabel {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.planNode {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--gray-a4);
+}
+
+.planNode:first-child {
+  border-top: none;
+}
+
+.nodeIndex {
+  font-variant-numeric: tabular-nums;
+  color: var(--gray-9);
+  min-width: 20px;
+}
+
+.rejectRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+.rejectRow input {
+  flex: 1;
+  background: var(--gray-a2);
+  border: 1px solid var(--gray-a5);
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: var(--gray-12);
+  font-size: 13px;
+}

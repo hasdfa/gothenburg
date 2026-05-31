@@ -1,0 +1,41 @@
+.page {
+  max-width: 1400px;
+}
+
+.mainGrid {
+  align-items: start;
+}
+
+.leftColumn {
+  grid-column: span 1;
+}
+
+.centerColumn {
+  grid-column: span 1;
+}
+
+.rightColumn {
+  grid-column: span 1;
+}
+
+@media (max-width: 1200px) {
+  .mainGrid {
+    grid-template-columns: 1fr 1fr !important;
+  }
+
+  .rightColumn {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 800px) {
+  .mainGrid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .leftColumn,
+  .centerColumn,
+  .rightColumn {
+    grid-column: span 1;
+  }
+}

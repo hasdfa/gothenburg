@@ -1,235 +1,86 @@
 @import "@radix-ui/themes/styles.css";
 
-:root, .radix-themes {
+:root,
+.radix-themes {
   --color-background: #0f0f14;
-  --color-panel-solid: #18181f;
   --sidebar-width: 240px;
-  --sidebar-bg: #141419;
-  --sidebar-border: rgba(255, 255, 255, 0.06);
+  --header-height: 48px;
+
+  /* Status colors */
+  --status-running: var(--blue-9);
+  --status-idle: var(--gray-9);
+  --status-paused: var(--yellow-9);
+  --status-error: var(--red-9);
+
+  /* Priority colors */
+  --priority-critical: var(--red-9);
+  --priority-high: var(--orange-9);
+  --priority-medium: var(--yellow-9);
+  --priority-low: var(--gray-9);
+
+  /* Issue status colors */
+  --issue-backlog: var(--gray-9);
+  --issue-todo: var(--gray-9);
+  --issue-in-progress: var(--blue-9);
+  --issue-in-review: var(--purple-9);
+  --issue-done: var(--green-9);
+  --issue-cancelled: var(--gray-8);
 }
 
-html, body {
-  height: 100%;
+html,
+body {
+  min-height: 100%;
   margin: 0;
-  overflow: hidden;
   background: var(--color-background);
 }
 
-/* Scrollbar styling for dark theme */
+body {
+  min-height: 100vh;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.1);
   border-radius: 3px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
 }
 
-/* Sidebar link */
-.sidebar-link {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background-color 150ms ease-out;
-  text-decoration: none;
-  color: var(--gray-11);
-}
-.sidebar-link:hover {
-  background-color: var(--gray-a3);
-}
-.sidebar-link[data-active="true"] {
-  background-color: var(--gray-a4);
-  color: var(--gray-12);
-}
-
-/* Task row */
-.task-row {
-  border-bottom: 1px solid var(--gray-a3);
-  border-radius: 6px;
-  transition: background-color 150ms ease-out;
-}
-.task-row:hover {
-  background-color: var(--gray-a3);
-}
-.task-row[data-selected="true"] {
-  background-color: var(--gray-a4);
-}
-
-/* Task card */
-.task-card {
-  transition: box-shadow 150ms ease-out, transform 150ms ease-out;
-}
-.task-card:hover {
-  box-shadow: 0 0 0 1px var(--gray-a5);
-  transform: translateY(-1px);
-}
-
-/* Task detail panel */
-.task-detail-panel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  width: 480px;
-  height: 100vh;
-  background: var(--color-panel-solid);
-  border-left: 1px solid var(--gray-a3);
-  display: flex;
-  flex-direction: column;
-  z-index: 50;
-  animation: slideIn 150ms ease-out;
-}
-
-@keyframes slideIn {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-/* Toast styles */
-.toast {
-  background: var(--color-panel-solid);
-  border: 1px solid var(--gray-a4);
-  border-radius: 8px;
-  padding: 8px 12px;
-  min-width: 280px;
-  max-width: 380px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  animation: slideUp 200ms ease-out;
-  border-left: 3px solid var(--gray-9);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-.toast-success { border-left-color: var(--green-9); }
-.toast-error { border-left-color: var(--red-9); }
-.toast-info { border-left-color: var(--gray-9); }
-
-/* Animation utilities */
-.animate-fade-in {
-  animation: fadeIn 200ms ease-out;
-}
-
-.animate-slide-in-right {
-  animation: slideIn 150ms ease-out;
-}
-
-/* Project card */
-.project-card {
-  transition: box-shadow 150ms ease-out, transform 150ms ease-out;
-}
-.project-card:hover {
-  box-shadow: 0 0 0 1px var(--gray-a5);
-  transform: translateY(-1px);
-}
-
-/* Breadcrumb link */
-.breadcrumb-link:hover {
-  color: var(--gray-12) !important;
-}
-
-.task-detail-title {
-  background: transparent;
+/* Trigger button used by inline-edit popovers — strips default button chrome
+ * so the child (badge / avatar / chip) renders cleanly. */
+.issue-picker-trigger {
+  background: none;
   border: none;
-  color: var(--gray-12);
-  font-size: 20px;
-  font-weight: 600;
   padding: 0;
-  outline: none;
-  width: 100%;
-  font-family: inherit;
-}
-.task-detail-title:focus {
-  outline: none;
-  box-shadow: 0 1px 0 0 var(--iris-9);
-}
-.task-detail-title::placeholder {
-  color: var(--gray-8);
+  margin: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
 }
 
-/* Drag-and-drop feedback */
-.drag-overlay .task-card {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-  cursor: grabbing;
+.issue-picker-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
-/* Kanban column styling */
-.kanban-column {
-  transition: background 150ms ease-out;
+.issue-picker-trigger:focus-visible {
+  outline: 2px solid var(--accent-9);
+  outline-offset: 2px;
 }
 
-/* Description textarea */
-.task-detail-description {
-  resize: vertical;
-  min-height: 100px;
-  max-height: 400px;
-}
-
-/* ── Session Panel ─────────────────────────────────────────────── */
-
-.session-detail-panel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  width: 560px;
-  height: 100vh;
-  background: var(--color-panel-solid);
-  border-left: 1px solid var(--gray-a3);
-  display: flex;
-  flex-direction: column;
-  z-index: 50;
-  animation: slideIn 150ms ease-out;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-.session-running-indicator {
-  animation: pulse 1.5s ease-in-out infinite;
-}
-
-.session-timeline-row {
-  border-bottom: 1px solid var(--gray-a3);
-  transition: background 150ms;
-}
-
-.session-timeline-row:hover {
-  background: var(--gray-a2);
-}
-
-.session-progress-bar {
-  display: flex;
-  height: 4px;
-  border-radius: 2px;
-  overflow: hidden;
-  background: var(--gray-a3);
-}
-
-.session-progress-segment {
-  height: 100%;
-  min-width: 2px;
+.issue-picker-trigger:hover {
+  filter: brightness(1.1);
 }

@@ -1,0 +1,35 @@
+.page {
+  max-width: 1200px;
+}
+
+.agentLink {
+  text-decoration: none;
+  color: inherit;
+}
+
+.agentCard {
+  padding: 16px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.agentCard:hover {
+  border-color: var(--gray-6);
+  background: var(--gray-3);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--gray-4);
+  border-bottom: 1px solid var(--gray-4);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

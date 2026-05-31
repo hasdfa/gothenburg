@@ -1,0 +1,31 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 8px 10px;
+  margin: 10px 0;
+  background: color-mix(in srgb, var(--gray-2) 94%, var(--iris-3));
+  border: 1px solid var(--gray-5);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.hint {
+  margin-left: auto;
+}
+
+.bulkTrigger {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--gray-4);
+  color: var(--gray-12);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.bulkTrigger:hover {
+  background: var(--gray-5);
+}

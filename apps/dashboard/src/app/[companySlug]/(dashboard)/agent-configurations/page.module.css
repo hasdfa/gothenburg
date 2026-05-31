@@ -1,0 +1,9 @@
+.page {
+  max-width: 800px;
+}
+
+.configCard {
+  padding: 16px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+}

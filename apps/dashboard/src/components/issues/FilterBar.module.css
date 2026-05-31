@@ -1,0 +1,21 @@
+.bar {
+  padding: 8px 12px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.menuCheck {
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+.chip {
+  cursor: pointer;
+}
+
+.chipRemove {
+  margin-left: 4px;
+  opacity: 0.6;
+}

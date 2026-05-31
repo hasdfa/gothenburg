@@ -1,0 +1,36 @@
+.card {
+  padding: 16px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+}
+
+.chartContainer {
+  height: 100px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bars {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.bar {
+  flex: 1;
+  min-height: 2px;
+  background: var(--iris-9);
+  border-radius: 2px 2px 0 0;
+  transition: background 0.15s;
+}
+
+.bar:hover {
+  background: var(--iris-10);
+}
+
+.labels {
+  display: flex;
+  justify-content: space-between;
+}

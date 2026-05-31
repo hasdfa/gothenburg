@@ -1,0 +1,12 @@
+.dashboardLayout {
+  display: flex;
+  min-height: 100vh;
+}
+
+.mainContent {
+  flex: 1;
+  margin-left: var(--sidebar-width);
+  padding: 24px;
+  background: var(--color-background);
+  min-height: 100vh;
+}

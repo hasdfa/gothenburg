@@ -1,0 +1,54 @@
+.page {
+  max-width: 1200px;
+}
+
+.timeFilter {
+  padding: 6px 12px;
+  background: var(--gray-3);
+  border: 1px solid var(--gray-5);
+  border-radius: 6px;
+  color: var(--gray-11);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.timeFilter:hover {
+  background: var(--gray-4);
+  border-color: var(--gray-6);
+}
+
+.timeFilter:first-child {
+  background: var(--gray-5);
+  color: var(--gray-12);
+}
+
+.tabContent {
+  padding-top: 24px;
+}
+
+.sectionCard {
+  padding: 16px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+}
+
+.financeItem {
+  padding: 8px;
+  background: var(--gray-3);
+  border-radius: 6px;
+}
+
+.agentList {
+  display: flex;
+  flex-direction: column;
+}
+
+.agentRow {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--gray-4);
+}
+
+.agentRow:last-child {
+  border-bottom: none;
+}

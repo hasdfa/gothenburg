@@ -1,0 +1,92 @@
+.activityCard {
+  padding: 16px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+}
+
+.emptyCard {
+  padding: 24px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+}
+
+.issueLink {
+  text-decoration: none;
+  color: var(--gray-12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.issueLink:hover {
+  color: var(--iris-11);
+}
+
+.messageList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 40px;
+  border-left: 2px solid var(--gray-4);
+  margin-left: 16px;
+}
+
+.messageBubble {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.messageContent {
+  color: var(--gray-11);
+  line-height: 1.5;
+}
+
+.toolCallTrace {
+  background: var(--gray-3);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.toolCallHeader {
+  width: 100%;
+  padding: 8px 12px;
+  background: none;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.toolCallHeader:hover {
+  background: var(--gray-4);
+}
+
+.workingIcon {
+  color: var(--yellow-9);
+}
+
+.chevron {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--gray-9);
+}
+
+.toolCallList {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.toolCallItem {
+  padding: 6px 8px;
+  background: var(--gray-4);
+  border-radius: 4px;
+}
+
+.toolIcon {
+  font-size: 12px;
+}
