@@ -261,6 +261,7 @@ export class AcpClientPool {
 
       const cwd = await this.ensureWorkspace(input.companyId, input.runId)
       const viking = vikingMcpEntry({ companyId: input.companyId })
+      const browser = browserMcpEntry({ companyId: input.companyId, agentId: input.agentId })
       const mcpServers = [
         platformMcpEntry({
           apiBase: process.env.PAPERCLIP_INTERNAL_API_BASE ?? "http://localhost:3001/api",
@@ -269,6 +270,7 @@ export class AcpClientPool {
           companyId: input.companyId,
         }),
         ...(viking ? [viking] : []),
+        ...(browser ? [browser] : []),
         ...input.mcpServers.map((m) => ({
           name: m.name,
           command: m.command,
@@ -665,6 +667,8 @@ const PLATFORM_MCP_TS = resolve(__HERE, "platform-mcp/server.ts")
 const PLATFORM_MCP_JS = resolve(__HERE, "platform-mcp/server.js")
 const VIKING_MCP_TS = resolve(__HERE, "viking-mcp/server.ts")
 const VIKING_MCP_JS = resolve(__HERE, "viking-mcp/server.js")
+const BROWSER_MCP_TS = resolve(__HERE, "browser-mcp/server.ts")
+const BROWSER_MCP_JS = resolve(__HERE, "browser-mcp/server.js")
 // `__HERE` is either `apps/backend/src/services` (dev) or `apps/backend/dist/services` (prod).
 // The tsx binary lives at `apps/backend/node_modules/.bin/tsx` either way.
 const TSX_BIN = resolve(__HERE, "..", "..", "node_modules", ".bin", "tsx")
@@ -716,6 +720,34 @@ const vikingMcpEntry = (cfg: {
       { name: "VIKING_BASE_URL", value: baseUrl },
       { name: "VIKING_API_KEY", value: process.env.PAPERCLIP_VIKING_API_KEY ?? "" },
       { name: "VIKING_PROJECT_PREFIX", value: `viking://resources/${cfg.companyId}/` },
+    ],
+  }
+}
+
+/**
+ * Per-agent browser actuator (opt-in via PAPERCLIP_BROWSER_ENABLED=1). Each
+ * (company, agent) gets its own persistent Chrome profile, so the agent keeps
+ * its own logged-in sessions. Steel.dev creds are passed through for the cloud
+ * fallback. Returns null when browsing is disabled.
+ */
+const browserMcpEntry = (cfg: {
+  companyId: string
+  agentId: string
+}): { name: string; command: string; args: string[]; env: Array<{ name: string; value: string }> } | null => {
+  if (process.env.PAPERCLIP_BROWSER_ENABLED !== "1") return null
+  const isCompiled = __HERE.includes(`${process.platform === "win32" ? "\\" : "/"}dist${process.platform === "win32" ? "\\" : "/"}`)
+  const pass = (name: string) => ({ name, value: process.env[name] ?? "" })
+  return {
+    name: "browser",
+    command: isCompiled ? process.execPath : TSX_BIN,
+    args: [isCompiled ? BROWSER_MCP_JS : BROWSER_MCP_TS],
+    env: [
+      { name: "PAPERCLIP_COMPANY_ID", value: cfg.companyId },
+      { name: "PAPERCLIP_AGENT_ID", value: cfg.agentId },
+      pass("BROWSER_PROFILE_ROOT"),
+      pass("BROWSER_HEADLESS"),
+      pass("STEEL_API_KEY"),
+      pass("STEEL_MODE"),
     ],
   }
 }

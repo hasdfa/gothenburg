@@ -70,5 +70,13 @@ Roughly **Level 4 of 5** (high autonomy within a bounded domain, with optional o
 - **Recovery is bounded, not infinite** — one CEO recovery attempt; deeper self-healing (multi-round replan) is future work.
 - **MVP scope**: single company, no auth, localhost.
 
+## The browser as the universal actuator
+The task range is bounded by the tools a worker holds. The single highest-leverage tool is a **browser**, because almost every "not API-able" step is just a human clicking in one (Shopify signup + minting an Admin API token, Meta Ads Manager, supplier portals). The platform gives each agent its **own browser** (`services/browser-mcp`):
+- **Per-(company, agent) persistent Chrome profile** — logins/cookies persist across runs, so an agent keeps its own web identity (the "openclaw-style, one browser per agent" mechanic).
+- **Tier 1 local full Chrome** (real Chrome channel, headed-capable — more human, less bot-flagged) → **Tier 2 Steel.dev cloud browser** (CDP) for bot-protected / CAPTCHA / 2FA flows (autosolve), used on local failure or `STEEL_MODE=force`.
+- Opt-in (`PAPERCLIP_BROWSER_ENABLED=1`).
+
+This turns the credential-bootstrap problem ("how does the agent get an Admin API token?") into something the agent does itself: log in → create a custom app → reveal the token → store it → hand off to the API tools. Built and mechanically verified; a live real-site run needs egress (a normal-network host) or the Steel tier. **Irreducible human bits remain**: 2FA/CAPTCHA tap-through (or Steel autosolve), billing/payment setup, and legal identity — and minting/charging stays human-gated by default.
+
 ## Bottom line
 The product's edge is **legible, tunable autonomy**: a team of real agents that decomposes and executes work in parallel on a board you can read and steer, dialable from fully-supervised to fully-autonomous per task. It's more capable than a single chat agent, more legible and human-gated than an opaque autonomous coder, and more dynamic than a hand-coded agent graph.
