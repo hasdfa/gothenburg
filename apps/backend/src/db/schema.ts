@@ -190,6 +190,8 @@ CREATE TABLE IF NOT EXISTS plan_proposals (
   proposed_by_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
   nodes_json TEXT NOT NULL DEFAULT '[]',
   edges_json TEXT NOT NULL DEFAULT '[]',
+  required_from_user_json TEXT NOT NULL DEFAULT '[]',
+  deliverables_json TEXT NOT NULL DEFAULT '[]',
   rationale TEXT,
   status TEXT NOT NULL DEFAULT 'pending',
   rejection_note TEXT,
@@ -287,6 +289,10 @@ export function openDatabase(filePath: string) {
   tryAddColumn(db, "issues", "completed_at TEXT")
   tryAddColumn(db, "issues", "cancelled_at TEXT")
   tryAddColumn(db, "issues", "archived_at TEXT")
+  // Intake brief on a plan proposal: what the agent needs from the human, and
+  // the deliverables the human expects.
+  tryAddColumn(db, "plan_proposals", "required_from_user_json TEXT NOT NULL DEFAULT '[]'")
+  tryAddColumn(db, "plan_proposals", "deliverables_json TEXT NOT NULL DEFAULT '[]'")
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_issues_rank ON issues(company_id, status, rank);
     CREATE INDEX IF NOT EXISTS idx_issues_archived ON issues(company_id, archived_at);

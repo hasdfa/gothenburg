@@ -149,6 +149,16 @@ const tools = [
             additionalProperties: false,
           },
         },
+        requiredFromUser: {
+          type: "array",
+          items: { type: "string" },
+          description: "MINIMAL list of things you need FROM the human to proceed (credentials, decisions, assets). Empty if fully self-sufficient.",
+        },
+        deliverables: {
+          type: "array",
+          items: { type: "string" },
+          description: "The concrete deliverables the human expects at the end.",
+        },
         rationale: { type: "string", description: "Brief note on the decomposition approach." },
       },
       required: ["nodes"],
@@ -322,6 +332,8 @@ const handleCall = async (
         proposedByAgentId: AGENT_ID,
         nodes: Array.isArray(args.nodes) ? args.nodes : [],
         edges: Array.isArray(args.edges) ? args.edges : [],
+        requiredFromUser: Array.isArray(args.requiredFromUser) ? args.requiredFromUser : [],
+        deliverables: Array.isArray(args.deliverables) ? args.deliverables : [],
         rationale: args.rationale ?? null,
       })
       return ok(created)

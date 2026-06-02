@@ -388,6 +388,11 @@ export const PlanProposal = Schema.Struct({
   proposedByAgentId: Schema.NullOr(Schema.String),
   nodes: Schema.Array(PlanNode),
   edges: Schema.Array(PlanEdge),
+  /** Intake: the minimal things the agent needs FROM the human to proceed
+   *  (credentials, decisions, brand assets). Empty = fully self-sufficient. */
+  requiredFromUser: Schema.Array(Schema.String),
+  /** Intake: the concrete deliverables the human expects at the end. */
+  deliverables: Schema.Array(Schema.String),
   rationale: Schema.NullOr(Schema.String),
   status: PlanProposalStatus,
   rejectionNote: Schema.NullOr(Schema.String),

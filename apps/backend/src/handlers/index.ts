@@ -55,9 +55,13 @@ const buildTeamSnapshot = (
 }
 import type { IssueListFilter } from "../repos/issues.js"
 
-/** Instruction handed to an orchestrator agent to decompose (not execute) an issue. */
+/** Instruction handed to an orchestrator agent to do intake + plan (not execute). */
 const DECOMPOSE_PROMPT =
-  "You are the orchestrator for this objective. Break it into 2–6 concrete sub-tasks. " +
+  "You are the orchestrator for this objective. FIRST do intake: research what accomplishing it " +
+  "actually requires, and split it into what YOU can do autonomously vs. the MINIMAL set of things you " +
+  "need FROM the human (credentials/logins, key decisions, brand assets, budgets) — keep that list as " +
+  "small as possible. Also decide the concrete DELIVERABLES the human expects at the end. " +
+  "Then break it into 2–6 concrete sub-tasks. " +
   "For each sub-task give a short title and a one-line description, and (when sensible) assign it to a " +
   "teammate from the team snapshot using their agent id as suggestedAssigneeId. Capture dependencies as " +
   "edges: if sub-task X must finish before sub-task Y can start, add an edge {fromIndex: X, toIndex: Y}. " +
@@ -66,7 +70,7 @@ const DECOMPOSE_PROMPT =
   "Prefer partitioning files so parallel sub-tasks never write the same file; if an overlap is " +
   "unavoidable, either add a blocks edge to serialize them or tell those sub-tasks to use " +
   "acquire_file_lock / release_file_lock around the shared write. " +
-  "Call the propose_plan tool exactly once with your nodes and edges, then stop. " +
+  "Call the propose_plan tool exactly once with your nodes, edges, requiredFromUser, and deliverables, then stop. " +
   "Do NOT implement any of the work yourself — your only job is to propose the plan for human approval."
 
 /** Instruction handed to an orchestrator when its children are all complete. */
@@ -1429,6 +1433,12 @@ export const registerHandlers = (
             typeof n.acceptanceCriteria === "string" ? n.acceptanceCriteria : undefined,
         })),
         edges: shape.edges.map((e: any) => ({ fromIndex: e.fromIndex, toIndex: e.toIndex })),
+        requiredFromUser: Array.isArray(body?.requiredFromUser)
+          ? body.requiredFromUser.filter((s: unknown) => typeof s === "string")
+          : [],
+        deliverables: Array.isArray(body?.deliverables)
+          ? body.deliverables.filter((s: unknown) => typeof s === "string")
+          : [],
         rationale: typeof body.rationale === "string" ? body.rationale : null,
       })
       if (proposer) {
@@ -1444,10 +1454,13 @@ export const registerHandlers = (
         })
       }
       // Autopilot: skip the human plan gate — auto-approve and start immediately.
-      // Opt in per-issue (label) or via the company default autonomy mode.
+      // Opt in per-issue (label) or via the company default autonomy mode — BUT
+      // never skip the gate when the agent says it needs something from the
+      // human; those inputs must be collected first.
       const autopilot =
-        root.labels.includes(AUTOPILOT_LABEL) ||
-        repos.companySettings.getAutonomyMode(ctx.companyId) === "autopilot"
+        (root.labels.includes(AUTOPILOT_LABEL) ||
+          repos.companySettings.getAutonomyMode(ctx.companyId) === "autopilot") &&
+        created.requiredFromUser.length === 0
       if (autopilot) {
         const result = applyPlanApproval(ctx.companyId, created, "system", true)
         return sendJson(ctx.res, 201, result.ok ? result.value : created)

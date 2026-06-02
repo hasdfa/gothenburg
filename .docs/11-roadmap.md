@@ -99,6 +99,17 @@ See [12-autonomous-orchestration.md](./12-autonomous-orchestration.md) (design) 
 | Autonomy hardening | ✅ | **2026-05-31:** (feedback round) **CEO recovery** — a failed card is retried, then handed to the orchestrator/CEO to fix/replan (`onRecover` hook + RECOVER_PROMPT, bounded by `maxRecoveries`) before any human escalation (unit-tested). **Autonomy in Settings** — company-default mode (`company_settings` table + `/api/company/settings` + a Settings page dial); per-issue label overrides it. **Opt-in virtual file locks** — cooperative advisory locks (`acquire_file_lock`/`release_file_lock` MCP tools + `/api/locks/*`, auto-reclaim when a holder finishes) for the rare tasks with unavoidable shared writes; off by default. |
 | Autonomy modes | ✅ | **2026-05-31:** tunable human-in-the-loop via labels — default **full-gated** (approve plan + merge), `auto-merge` (approve plan only), **`autopilot`** (zero touches: plan auto-approves + auto-merge). Verified with a **real-Codex zero-touch run** — kickoff → done in ~78s, 0 approvals, plan `decidedBy: system`, 21 tool calls, real files. See [14-product-and-autonomy.md](./14-product-and-autonomy.md) for the product thesis + honest autonomy assessment (~L4/5). |
 
+## Phase 9: Product flow — goal → intake → plan → autonomous execution → delivery
+
+Target: user gives a goal → agent researches what it needs (minimal) from the human vs. what it does itself → plan + approval (incl. expected deliverables) → executes ~autonomously, escalating only important questions → delivers at the end.
+
+| Piece | Status | Notes |
+|-------|--------|-------|
+| Intake brief (minimal required-from-user + expected deliverables) | ✅ | **2026-06-02:** `PlanProposal` gains `requiredFromUser` + `deliverables`; DECOMPOSE_PROMPT now does intake first; `propose_plan` tool + inbox card surface them. **Autopilot can't skip the gate when `requiredFromUser` is non-empty** — those inputs must be collected. Verified with a real-Codex intake on "launch a Shopify store": it returned 4 minimal human inputs (owner access, payments/identity, budget, legal sign-off), 5 deliverables, and a 6-step plan, and self-picked a low-fulfillment niche to minimize asks. |
+| Mid-run human escalation (`ask_human`, "solve 95%, ask if important") | ⬜ | Agent tool to raise a blocking question → inbox item → resume on answer. |
+| Final delivery packaging (hand over the expected deliverables) | ⬜ | Collect the planned deliverables at completion and deliver as one package. |
+| Collect required inputs at approval | ⬜ | Form on the plan card to supply the requiredFromUser items (stored as secrets/kb) before execution. |
+
 ## Phase 6: Polish & Power Users
 
 | Feature | Status | Notes |

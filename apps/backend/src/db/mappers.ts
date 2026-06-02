@@ -181,6 +181,8 @@ export const mapPlanProposal = (row: any): PlanProposal => ({
   proposedByAgentId: row.proposed_by_agent_id,
   nodes: safeParse<PlanNode[]>(row.nodes_json, []),
   edges: safeParse<PlanEdge[]>(row.edges_json, []),
+  requiredFromUser: safeParse<string[]>(row.required_from_user_json, []),
+  deliverables: safeParse<string[]>(row.deliverables_json, []),
   rationale: row.rationale,
   status: row.status,
   rejectionNote: row.rejection_note,

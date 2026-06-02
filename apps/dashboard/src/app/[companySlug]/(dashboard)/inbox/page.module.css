@@ -44,6 +44,13 @@
   width: 100%;
 }
 
+.briefBox {
+  background: var(--gray-a2);
+  border: 1px solid var(--gray-a4);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
 .rejectRow input {
   flex: 1;
   background: var(--gray-a2);

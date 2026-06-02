@@ -184,6 +184,28 @@ function PlanProposalCard({
           </Text>
         )}
 
+        {proposal.requiredFromUser.length > 0 && (
+          <div className={styles.briefBox}>
+            <Text size="1" weight="medium" color="amber" as="div" mb="1">
+              ⚑ Needs from you ({proposal.requiredFromUser.length})
+            </Text>
+            {proposal.requiredFromUser.map((r, i) => (
+              <Text key={i} size="1" color="gray" as="div">• {r}</Text>
+            ))}
+          </div>
+        )}
+
+        {proposal.deliverables.length > 0 && (
+          <div className={styles.briefBox}>
+            <Text size="1" weight="medium" color="green" as="div" mb="1">
+              📦 You&apos;ll receive
+            </Text>
+            {proposal.deliverables.map((d, i) => (
+              <Text key={i} size="1" color="gray" as="div">• {d}</Text>
+            ))}
+          </div>
+        )}
+
         <div>
           {proposal.nodes.map((node, i) => {
             const deps = blockedBy.get(i) ?? []

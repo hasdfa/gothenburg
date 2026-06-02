@@ -9,6 +9,8 @@ export type PlanProposalCreate = {
   proposedByAgentId?: string | null
   nodes: ReadonlyArray<PlanNode>
   edges: ReadonlyArray<PlanEdge>
+  requiredFromUser?: ReadonlyArray<string>
+  deliverables?: ReadonlyArray<string>
   rationale?: string | null
 }
 
@@ -40,8 +42,8 @@ export const planProposalRepo = (db: DB) => ({
     const id = randomId("pp")
     db.prepare(
       `INSERT INTO plan_proposals (id, company_id, root_issue_id, proposed_by_agent_id,
-        nodes_json, edges_json, rationale, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+        nodes_json, edges_json, required_from_user_json, deliverables_json, rationale, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
     ).run(
       id,
       input.companyId,
@@ -49,6 +51,8 @@ export const planProposalRepo = (db: DB) => ({
       input.proposedByAgentId ?? null,
       JSON.stringify(input.nodes),
       JSON.stringify(input.edges),
+      JSON.stringify(input.requiredFromUser ?? []),
+      JSON.stringify(input.deliverables ?? []),
       input.rationale ?? null,
       now()
     )
