@@ -58,10 +58,13 @@ import type { IssueListFilter } from "../repos/issues.js"
 /** Instruction handed to an orchestrator agent to do intake + plan (not execute). */
 const DECOMPOSE_PROMPT =
   "You are the orchestrator for this objective. FIRST do intake: research what accomplishing it " +
-  "actually requires, and split it into what YOU can do autonomously vs. the MINIMAL set of things you " +
-  "need FROM the human (credentials/logins, key decisions, brand assets, budgets) — keep that list as " +
-  "small as possible. Also decide the concrete DELIVERABLES the human expects at the end. " +
-  "Then break it into 2–6 concrete sub-tasks. " +
+  "actually requires, and split it into what YOU can do autonomously vs. the MINIMAL things you need " +
+  "FROM the human (credentials/logins, key decisions, brand assets, budgets). " +
+  "Model anything you need from the human as its OWN sub-task with suggestedAssigneeId set to " +
+  "'human-board' — describe exactly what to provide in that task's description — and add a blocks edge " +
+  "from each such human task to the agent sub-tasks that depend on it, so work waits on the board until " +
+  "the human delivers it. Keep human tasks to the minimum. Also decide the concrete DELIVERABLES the " +
+  "human expects at the end. Then add 2–6 concrete agent sub-tasks. " +
   "For each sub-task give a short title and a one-line description, and (when sensible) assign it to a " +
   "teammate from the team snapshot using their agent id as suggestedAssigneeId. Capture dependencies as " +
   "edges: if sub-task X must finish before sub-task Y can start, add an edge {fromIndex: X, toIndex: Y}. " +
@@ -1348,9 +1351,15 @@ export const registerHandlers = (
     if (!root) return { ok: false, message: "root issue no longer exists" }
 
     const createdIssues = proposal.nodes.map((node) => {
+      const sid = node.suggestedAssigneeId
+      // A node can be assigned to a teammate agent, or to the human board —
+      // "human-board" makes it a task the human works (e.g. provide a credential
+      // or a decision); the scheduler won't auto-run it and dependents wait.
       const assignee =
-        node.suggestedAssigneeId && repos.agents.get(node.suggestedAssigneeId)?.companyId === companyId
-          ? [node.suggestedAssigneeId]
+        sid === BOARD_ASSIGNEE_ID
+          ? [BOARD_ASSIGNEE_ID]
+          : sid && repos.agents.get(sid)?.companyId === companyId
+          ? [sid]
           : []
       const description = node.acceptanceCriteria
         ? `${node.description ?? ""}\n\nAcceptance criteria: ${node.acceptanceCriteria}`.trim()
@@ -1457,10 +1466,13 @@ export const registerHandlers = (
       // Opt in per-issue (label) or via the company default autonomy mode — BUT
       // never skip the gate when the agent says it needs something from the
       // human; those inputs must be collected first.
+      const needsHuman =
+        created.requiredFromUser.length > 0 ||
+        created.nodes.some((n) => n.suggestedAssigneeId === BOARD_ASSIGNEE_ID)
       const autopilot =
         (root.labels.includes(AUTOPILOT_LABEL) ||
           repos.companySettings.getAutonomyMode(ctx.companyId) === "autopilot") &&
-        created.requiredFromUser.length === 0
+        !needsHuman
       if (autopilot) {
         const result = applyPlanApproval(ctx.companyId, created, "system", true)
         return sendJson(ctx.res, 201, result.ok ? result.value : created)

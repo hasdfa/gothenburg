@@ -18,6 +18,7 @@ import {
   useMergeProposals,
 } from "../../../../lib/hooks"
 import { api } from "../../../../lib/api"
+import { BOARD_ASSIGNEE_ID } from "@gothenburg/protocol"
 import type { HireProposalStatus, MergeProposal, PlanProposal } from "@gothenburg/protocol"
 import styles from "./page.module.css"
 
@@ -227,9 +228,11 @@ function PlanProposalCard({
                     </Text>
                   )}
                   <Flex gap="2" align="center" wrap="wrap">
-                    <Badge variant="soft" color="gray">
-                      {agentName(node.suggestedAssigneeId)}
-                    </Badge>
+                    {node.suggestedAssigneeId === BOARD_ASSIGNEE_ID ? (
+                      <Badge variant="soft" color="amber">⚑ you provide this</Badge>
+                    ) : (
+                      <Badge variant="soft" color="gray">{agentName(node.suggestedAssigneeId)}</Badge>
+                    )}
                     {deps.length === 0 ? (
                       <Badge variant="soft" color="green">
                         runs immediately

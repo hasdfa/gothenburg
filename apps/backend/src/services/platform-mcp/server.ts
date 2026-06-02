@@ -62,7 +62,11 @@ const tools = [
   {
     name: "create_subissue",
     description:
-      "Create a child issue under your current issue. If you set assigneeIds, those agents will auto-run on it. Use this to delegate work.",
+      "Create a child issue under your current issue. If you set assigneeIds to agent ids, those agents " +
+      "auto-run on it (delegate work). Set assigneeIds to ['human-board'] to assign a task to the HUMAN " +
+      "— use this whenever you need something from them (a credential, asset, decision, or approval): " +
+      "describe exactly what to provide in the description. It appears on the board for the human and " +
+      "does not auto-run; the human completes it there.",
     inputSchema: {
       type: "object",
       properties: {
