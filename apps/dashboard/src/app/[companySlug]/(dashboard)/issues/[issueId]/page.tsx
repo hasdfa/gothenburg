@@ -29,6 +29,7 @@ import { IssueEstimatePicker } from "../../../../../components/issues/IssueEstim
 import { IssueRelationEditor } from "../../../../../components/issues/IssueRelationEditor"
 import { SubissueList } from "../../../../../components/issues/SubissueList"
 import { OrchestrationPanel } from "../../../../../components/issues/OrchestrationPanel"
+import { CredentialCard } from "../../../../../components/issues/CredentialCard"
 import { ActivityTimeline } from "../../../../../components/issues/ActivityTimeline"
 import { NUMBER_TO_STATUS } from "../../../../../components/common/issueEnums"
 import { useKeyboardShortcuts } from "../../../../../lib/useKeyboardShortcuts"
@@ -642,6 +643,14 @@ export default function IssueDetailPage({ params }: { params: Promise<{ issueId:
               </Text>
             )}
           </Flex>
+
+          <CredentialCard
+            issue={issue}
+            onSubmitted={() => {
+              refreshIssue()
+              refreshActivity()
+            }}
+          />
 
           <OrchestrationPanel issue={issue} />
 

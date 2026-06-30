@@ -89,6 +89,12 @@ export class AcpClientPool {
     sinceMessages?: Array<{ authorId: string; content: string; createdAt: string }>
     /** Markdown snapshot of the team + available configurations. Injected into the prompt. */
     teamSnapshot?: string
+    /**
+     * Markdown summary of what this issue's completed `blocks` dependencies
+     * produced. Injected into the prompt so a worker inherits upstream outputs
+     * (e.g. research feeding the brand task) without having to read_issue.
+     */
+    dependencyContext?: string
   }): Promise<void> {
     const { runId } = input
 
@@ -207,6 +213,7 @@ export class AcpClientPool {
       priorSessionId?: string | null
       sinceMessages?: Array<{ authorId: string; content: string; createdAt: string }>
       teamSnapshot?: string
+      dependencyContext?: string
     }
   ): Promise<void> {
     const stdout = handle.process.stdout
@@ -299,6 +306,7 @@ export class AcpClientPool {
         userPrompt: input.userPrompt,
         sinceMessages: input.sinceMessages ?? [],
         teamSnapshot: input.teamSnapshot,
+        dependencyContext: input.dependencyContext,
       })
 
       const promptResponse = await this.sendRequest(handle, "session/prompt", {
@@ -763,6 +771,7 @@ const buildPromptText = (input: {
   userPrompt: string
   sinceMessages: ReadonlyArray<SinceMessage>
   teamSnapshot?: string
+  dependencyContext?: string
 }): string => {
   const {
     resumed,
@@ -772,9 +781,11 @@ const buildPromptText = (input: {
     userPrompt,
     sinceMessages,
     teamSnapshot,
+    dependencyContext,
   } = input
   const issueBlock = `# Issue\n${issueTitle}\n\n${issueDescription}`
   const requestBlock = `# Request\n${userPrompt}`
+  const dependencyBlock = dependencyContext ? dependencyContext : null
 
   if (resumed) {
     const replies = sinceMessages.length
@@ -785,6 +796,7 @@ const buildPromptText = (input: {
       `Since your last reply, the user added:\n${replies}`,
       teamSnapshot,
       issueBlock,
+      dependencyBlock,
       requestBlock,
     ]
       .filter(Boolean)
@@ -798,6 +810,7 @@ const buildPromptText = (input: {
     rolePrompt && `# Your role\n${rolePrompt}`,
     teamSnapshot,
     issueBlock,
+    dependencyBlock,
     followups,
     requestBlock,
   ]

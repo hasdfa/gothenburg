@@ -5,6 +5,7 @@ import type { Repos } from "../services/Repos.js"
 import type { AcpRegistryService } from "../services/AcpRegistry.js"
 import type { AcpClientPool } from "../services/AcpClientPool.js"
 import type { Scheduler } from "../services/Scheduler.js"
+import { deliverRoot } from "../services/delivery.js"
 import {
   AUTOPILOT_LABEL,
   BOARD_ASSIGNEE_ID,
@@ -90,6 +91,16 @@ const RECOVER_PROMPT =
   "complete the sub-task yourself now; if it needs breaking down, call propose_plan to split THIS " +
   "issue into smaller sub-tasks; if it is genuinely blocked, call add_comment explaining the blocker " +
   "for a human. Then stop."
+
+/** Handed to an independent reviewer to check a completed card against its acceptance criteria. */
+const VERIFY_PROMPT =
+  "You are independently verifying whether a completed sub-task meets its acceptance criteria. " +
+  "Do NOT do, redo, or fix the work yourself. Use read_issue to review the sub-task and everything it " +
+  "produced — its comments and any artifacts/files it references. Judge strictly and adversarially " +
+  "against the acceptance criteria: if the core deliverable was not actually produced (e.g. an account, " +
+  "store, page, or file that does not exist, or the worker reported a blocker), it does NOT meet the " +
+  "criteria. Call submit_verification exactly once — met=true only if the acceptance criteria are " +
+  "genuinely satisfied, otherwise met=false with a one-line reason naming what is missing — then stop."
 
 export type HandlerHooks = {
   /** Called after companies CRUD mutates the company list. */
@@ -181,6 +192,42 @@ export const registerHandlers = (
    * completes successfully — failures and cancellations leave the issue in_progress
    * so the user can see what was incomplete.
    */
+  // The concluding output of an issue, for handing to a dependent task: the
+  // text of its last non-system message (an agent's final summary, or — for a
+  // human-board task — the human's decision). Empty when nothing was recorded.
+  const issueOutputText = (issueId: string): string => {
+    const msgs = repos.messages.listByIssue(issueId).filter((m) => m.authorType !== "system")
+    const last = msgs[msgs.length - 1]
+    if (!last) return ""
+    const blockText = (last.blocks ?? [])
+      .filter((b): b is Extract<typeof b, { type: "text" }> => b.type === "text")
+      .map((b) => b.content)
+      .join("")
+      .trim()
+    return (blockText || last.content || "").trim()
+  }
+
+  // Markdown summary of what an issue's completed `blocks` predecessors produced,
+  // so a worker inherits upstream outputs (research feeding brand, brand feeding
+  // the build) instead of having to know to read_issue. Returns undefined when
+  // the issue has no resolved dependencies.
+  const buildDependencyContext = (issue: { id: string }): string | undefined => {
+    const deps = repos.issueRelations
+      .listResolved(issue.id)
+      .filter((r) => r.type === "blocked_by" && (r.issue.status === "done" || r.issue.status === "cancelled"))
+      .map((r) => r.issue)
+    if (deps.length === 0) return undefined
+    const sections = deps.map((d) => {
+      const out = issueOutputText(d.id).slice(0, 1800)
+      return `## ${d.identifier}: ${d.title}\n${out || "(no text summary recorded — see this issue and the shared workspace for its artifacts.)"}`
+    })
+    return (
+      "# Inputs from completed dependencies\n" +
+      "These upstream sub-tasks finished before yours. Build directly on their output — do not redo, ignore, or contradict it (e.g. honor the chosen product, brand, and decisions below).\n\n" +
+      sections.join("\n\n")
+    )
+  }
+
   const tryStartRun = (
     companyId: string,
     agentId: string,
@@ -289,6 +336,7 @@ export const registerHandlers = (
         priorSessionId: prior?.sessionId ?? null,
         sinceMessages,
         teamSnapshot: buildTeamSnapshot(repos, companyId, agentId),
+        dependencyContext: buildDependencyContext(issue),
       })
       .catch((err) => {
         console.error("startRun failed", err)
@@ -337,7 +385,44 @@ export const registerHandlers = (
       const result = tryStartRun(companyId, orchestrator, card.id, { prompt, trigger: "manual" })
       return result.ok
     })
+    // Acceptance gate: when a completed card carries acceptance criteria, an
+    // independent reviewer (the nearest ancestor orchestrator — not the worker
+    // that did it) checks the output against the criteria and calls
+    // submit_verification. Returns the verifier run id, or null to skip.
+    scheduler.configureVerificationHandler((companyId, card, criteria) => {
+      let cursor = card.parentId ? repos.issues.get(card.parentId) : null
+      let reviewer: string | null = null
+      for (let hops = 0; cursor && hops < 12; hops++) {
+        const found = cursor.assigneeIds.find(
+          (id) => id !== BOARD_ASSIGNEE_ID && repos.agents.get(id)?.companyId === companyId
+        )
+        if (found) { reviewer = found; break }
+        cursor = cursor.parentId ? repos.issues.get(cursor.parentId) : null
+      }
+      if (!reviewer) return null
+      const prompt =
+        `${VERIFY_PROMPT}\n\nSub-task under review: "${card.title}" (${card.identifier}).\n` +
+        `Acceptance criteria: ${criteria}`
+      const result = tryStartRun(companyId, reviewer, card.id, { prompt, trigger: "manual" })
+      return result.ok ? result.run.id : null
+    })
     pool.onSettled((runId) => scheduler.handleSettled(runId))
+
+    // The verifier reports its acceptance-criteria verdict here (via the
+    // submit_verification MCP tool). met=true → card advances to done;
+    // met=false → card is escalated to the board as an unmet blocker.
+    router.post("/api/issues/:issueId/verification", async (ctx) => {
+      const issue = repos.issues.resolve(ctx.params.issueId)
+      if (!findOwned(ctx, issue, "issue")) return
+      const body = await ctx.body()
+      const met = body?.met === true
+      const reason = typeof body?.reason === "string" ? body.reason : ""
+      const ok = scheduler.applyVerification(ctx.companyId, issue!.id, met, reason)
+      if (!ok) {
+        return sendError(ctx.res, 409, "invalid_state", "verification could not be applied")
+      }
+      sendJson(ctx.res, 200, { ok: true, issue: repos.issues.get(issue!.id) })
+    })
   }
 
   // ============ COMPANIES (global — switcher / onboarding) ============
@@ -429,6 +514,42 @@ export const registerHandlers = (
     }
     const autonomyMode = repos.companySettings.setAutonomyMode(ctx.companyId, body.autonomyMode)
     sendJson(ctx.res, 200, { autonomyMode })
+  })
+
+  // ============ SECRETS (encrypted, company-scoped) ============
+  // Values are stored encrypted and NEVER returned or logged. The list endpoint
+  // exposes only metadata (key/kind). Used by secure credential cards.
+  router.get("/api/secrets", (ctx) => {
+    sendJson(ctx.res, 200, repos.secrets.listKeys(ctx.companyId))
+  })
+
+  router.post("/api/secrets", async (ctx) => {
+    const body = await ctx.body()
+    const key = typeof body?.key === "string" ? body.key.trim() : ""
+    const value = typeof body?.value === "string" ? body.value : ""
+    if (!key || !value) return sendError(ctx.res, 400, "validation_failed", "key and value required")
+    const kind = typeof body?.kind === "string" ? body.kind : "secret"
+    const note = typeof body?.note === "string" ? body.note : null
+    const meta = repos.secrets.set(ctx.companyId, key, value, kind, note)
+    // If a human task gave the key, auto-complete it so dependents unblock.
+    if (typeof body?.issueId === "string") {
+      const issue = repos.issues.resolve(body.issueId)
+      if (issue && issue.companyId === ctx.companyId && !repos.issues.isTerminal(issue)) {
+        repos.issues.update(issue.id, { status: "done" })
+        if (issue.parentId && hooks.scheduler) hooks.scheduler.tick(issue.parentId)
+      }
+    }
+    repos.activity.create({
+      companyId: ctx.companyId,
+      actorId: BOARD_ASSIGNEE_ID,
+      actorType: "human",
+      actorName: "Board",
+      action: `provided credential '${key}'`,
+      targetType: "company",
+      targetId: ctx.companyId,
+      targetName: key,
+    })
+    sendJson(ctx.res, 201, meta) // metadata only — never the value
   })
 
   // ============ AGENT CONFIGURATIONS ============
@@ -1626,6 +1747,8 @@ export const registerHandlers = (
     })
     // Completing the root may resolve its own parent — bubble the merge gate up.
     hooks.scheduler?.propagateCompletion(ctx.companyId, root.parentId)
+    // Package the final delivery now that the root is done.
+    deliverRoot(repos, ctx.companyId, root.id)
     sendJson(ctx.res, 200, { proposal: updated, issue: repos.issues.get(root.id) })
   })
 

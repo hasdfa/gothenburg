@@ -14,10 +14,12 @@ import { messageRepo } from "../repos/messages.js"
 import { planProposalRepo } from "../repos/planProposals.js"
 import { projectRepo } from "../repos/projects.js"
 import { runRepo } from "../repos/runs.js"
+import { secretsRepo } from "../repos/secrets.js"
 
 export const buildRepos = (db: DB) => ({
   companies: companyRepo(db),
   companySettings: companySettingsRepo(db),
+  secrets: secretsRepo(db),
   agentConfigurations: agentConfigurationRepo(db),
   agents: agentRepo(db),
   mcpServers: mcpServerRepo(db),

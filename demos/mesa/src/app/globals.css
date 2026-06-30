@@ -1,0 +1,905 @@
+:root {
+  --bg-base: oklch(0.18 0.018 250);
+  --bg-elevated: oklch(0.22 0.02 250);
+  --bg-panel: oklch(0.245 0.018 248);
+  --bg-panel-strong: oklch(0.27 0.02 248);
+  --bg-input: oklch(0.2 0.02 250);
+  --line: color-mix(in oklch, white 12%, transparent);
+  --line-strong: color-mix(in oklch, white 22%, transparent);
+  --text-primary: oklch(0.96 0.01 230);
+  --text-secondary: color-mix(in oklch, white 65%, transparent);
+  --text-muted: color-mix(in oklch, white 45%, transparent);
+  --copper: oklch(0.78 0.13 55);
+  --copper-soft: oklch(0.7 0.1 55);
+  --moss: oklch(0.78 0.12 145);
+  --warning: oklch(0.78 0.15 45);
+  --danger: oklch(0.74 0.18 25);
+  --accent-legal: oklch(0.78 0.13 245);
+  --accent-claims: oklch(0.78 0.13 165);
+  --accent-audit: oklch(0.82 0.1 90);
+  --accent-operator: oklch(0.78 0.16 320);
+  --shadow-soft: 0 14px 40px color-mix(in oklch, black 30%, transparent);
+  --shadow-strong: 0 26px 80px color-mix(in oklch, black 40%, transparent);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background:
+    radial-gradient(ellipse at top, color-mix(in oklch, var(--copper) 18%, transparent), transparent 40%),
+    radial-gradient(ellipse at bottom right, color-mix(in oklch, var(--accent-operator) 16%, transparent), transparent 45%),
+    var(--bg-base);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text-primary);
+  font-family: var(--font-body), sans-serif;
+  background:
+    linear-gradient(90deg, transparent 0, transparent calc(100% - 1px), color-mix(in oklch, var(--line) 30%, transparent) calc(100% - 1px)),
+    linear-gradient(0deg, transparent 0, transparent calc(100% - 1px), color-mix(in oklch, var(--line) 30%, transparent) calc(100% - 1px));
+  background-size: 2.25rem 2.25rem, 2.25rem 2.25rem;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: color-mix(in oklch, var(--copper) 30%, transparent);
+}
+
+code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  background: color-mix(in oklch, white 6%, transparent);
+  padding: 0.05em 0.4em;
+  border-radius: 4px;
+}
+
+pre {
+  margin: 0;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display), system-ui, sans-serif;
+  margin: 0;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+/* ================== layout ================== */
+
+.workspace {
+  padding: clamp(1rem, 2.4vw, 2.25rem);
+  display: grid;
+  gap: clamp(1rem, 2vw, 1.5rem);
+}
+
+.workspaceHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.brandMark {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+  background: linear-gradient(140deg, var(--copper), var(--accent-operator));
+  color: var(--bg-base);
+  box-shadow: var(--shadow-soft);
+}
+
+.brand h1 {
+  font-size: clamp(1.4rem, 2vw, 1.85rem);
+  letter-spacing: -0.01em;
+}
+
+.brand p {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  max-width: 56ch;
+}
+
+.headerActions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.orgBadge {
+  background: color-mix(in oklch, white 6%, transparent);
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.resetButton {
+  background: var(--bg-input);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.resetButton:hover {
+  background: var(--bg-panel-strong);
+  border-color: var(--line-strong);
+}
+
+/* ================== scenarios ================== */
+
+.scenarioBar {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 1rem 1.25rem 1.25rem;
+  background: linear-gradient(180deg, var(--bg-elevated), var(--bg-panel));
+  box-shadow: var(--shadow-soft);
+}
+
+.scenarioBarHeader h2 {
+  font-size: 1.1rem;
+}
+
+.scenarioBarHeader p {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  margin-top: 0.15rem;
+}
+
+.scenarioGrid {
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.85rem;
+}
+
+.scenarioCard {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.85rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.scenarioCard.is-active {
+  border-color: var(--copper);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--copper) 35%, transparent);
+}
+
+.scenarioCard header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.scenarioCard h3 {
+  font-size: 0.96rem;
+}
+
+.scenarioMeta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.scenarioSummary {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.scenarioNext {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  background: color-mix(in oklch, white 4%, transparent);
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  border: 1px dashed var(--line);
+}
+
+.scenarioNext strong {
+  color: var(--copper);
+  font-weight: 600;
+}
+
+.scenarioNext--complete {
+  color: var(--moss);
+  border-style: solid;
+  border-color: color-mix(in oklch, var(--moss) 35%, transparent);
+}
+
+.scenarioActions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.scenarioButton {
+  flex: 1;
+  background: var(--bg-input);
+  border: 1px solid var(--line);
+  color: var(--text-primary);
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.scenarioButton:hover {
+  background: var(--bg-panel-strong);
+  border-color: var(--line-strong);
+}
+
+.scenarioButton--ghost {
+  background: transparent;
+}
+
+/* ================== grid ================== */
+
+.workspaceGrid {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(420px, 1fr) minmax(280px, 360px);
+  gap: 1rem;
+  align-items: start;
+}
+
+.leftRail,
+.rightRail,
+.centerColumn {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (max-width: 1280px) {
+  .workspaceGrid {
+    grid-template-columns: minmax(220px, 280px) 1fr;
+  }
+  .rightRail {
+    grid-column: span 2;
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 920px) {
+  .workspaceGrid {
+    grid-template-columns: 1fr;
+  }
+  .rightRail {
+    grid-column: auto;
+  }
+}
+
+/* ================== panels ================== */
+
+.panel {
+  background: linear-gradient(180deg, var(--bg-elevated), var(--bg-panel));
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.panelHeader {
+  padding: 0.9rem 1.05rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  background: linear-gradient(180deg, color-mix(in oklch, white 4%, transparent), transparent);
+}
+
+.panelHeader h2 {
+  font-size: 0.95rem;
+  letter-spacing: -0.005em;
+}
+
+.panelHeader p {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 0.15rem;
+}
+
+/* ================== filesystem ================== */
+
+.filePanel .treeBody {
+  padding: 0.6rem 0.5rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.82rem;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.treeRow {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+
+.treeRow.treeFile:hover {
+  background: color-mix(in oklch, white 6%, transparent);
+}
+
+.treeRow.is-selected {
+  background: color-mix(in oklch, var(--copper) 22%, transparent);
+  color: var(--text-primary);
+}
+
+.treeDir {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.treeIcon {
+  width: 0.8rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.treeName {
+  flex: 1;
+}
+
+.treeMeta {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.emptyHint {
+  padding: 1rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* ================== branches ================== */
+
+.branchPanel .branchList {
+  list-style: none;
+  margin: 0;
+  padding: 0.6rem 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.branchItem {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  background: color-mix(in oklch, white 3%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.branchHead {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.branchDot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--copper-soft);
+}
+
+.branchDot.is-default {
+  background: var(--moss);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--moss) 25%, transparent);
+}
+
+.branchName {
+  font-size: 0.86rem;
+}
+
+.branchTag {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--moss);
+}
+
+.branchMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.85rem;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.branchAgents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.branchAgentChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  background: color-mix(in oklch, white 4%, transparent);
+}
+
+.branchAgentEmpty {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* ================== agents ================== */
+
+.agentDeck {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.agentWindow {
+  position: relative;
+  background: linear-gradient(180deg, var(--bg-elevated), var(--bg-panel));
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1rem 1.1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.agentWindow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in oklch, var(--agent-accent) 22%, transparent), transparent 35%);
+  opacity: 0.6;
+}
+
+.agentWindow > * {
+  position: relative;
+}
+
+.agentWindow.is-selected {
+  border-color: var(--agent-accent);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--agent-accent) 30%, transparent), var(--shadow-soft);
+  transform: translateY(-2px);
+}
+
+.agentHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.agentTitle {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.agentMark {
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  color: var(--bg-base);
+  background: var(--agent-accent);
+  box-shadow: var(--shadow-soft);
+}
+
+.agentTitle h3 {
+  font-size: 0.98rem;
+}
+
+.agentTitle p {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-top: 0.15rem;
+}
+
+.agentBadges {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: flex-end;
+}
+
+.statusPill,
+.scopePill {
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--text-muted);
+  background: color-mix(in oklch, white 4%, transparent);
+}
+
+.statusPill.status-working {
+  color: var(--copper);
+  border-color: color-mix(in oklch, var(--copper) 40%, transparent);
+}
+
+.statusPill.status-blocked {
+  color: var(--danger);
+  border-color: color-mix(in oklch, var(--danger) 50%, transparent);
+}
+
+.statusPill.status-review {
+  color: var(--accent-operator);
+  border-color: color-mix(in oklch, var(--accent-operator) 45%, transparent);
+}
+
+.scopePill {
+  color: var(--text-secondary);
+}
+
+.agentBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.agentField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.agentField label,
+.agentMerge label {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+select,
+.actionSelect {
+  background: var(--bg-input);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+select:focus,
+.actionSelect:focus {
+  outline: 2px solid color-mix(in oklch, var(--copper) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.agentActivity {
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.liveDot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--agent-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--agent-accent) 25%, transparent);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.2);
+  }
+}
+
+.agentActions {
+  display: grid;
+  grid-template-columns: 2fr repeat(3, auto);
+  gap: 0.4rem;
+}
+
+.actionButton {
+  background: color-mix(in oklch, var(--agent-accent) 18%, transparent);
+  border: 1px solid color-mix(in oklch, var(--agent-accent) 30%, transparent);
+  color: var(--text-primary);
+  padding: 0.42rem 0.7rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  transition: background 120ms ease;
+}
+
+.actionButton:hover {
+  background: color-mix(in oklch, var(--agent-accent) 30%, transparent);
+}
+
+.actionButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.agentMerge {
+  border-top: 1px dashed var(--line);
+  padding-top: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.agentMergeRow {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem;
+}
+
+/* ================== conflicts ================== */
+
+.conflictPanel {
+  border-color: color-mix(in oklch, var(--accent-operator) 40%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent-operator) 30%, transparent), var(--shadow-soft);
+}
+
+.conflictBadge {
+  background: color-mix(in oklch, var(--danger) 22%, transparent);
+  color: var(--danger);
+  font-size: 0.72rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklch, var(--danger) 35%, transparent);
+}
+
+.conflictList {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.conflictRow {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.65rem 0.8rem;
+  background: color-mix(in oklch, white 3%, transparent);
+}
+
+.conflictRow header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.conflictActions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.conflictGrid {
+  margin-top: 0.6rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.5rem;
+}
+
+.conflictColumn {
+  background: color-mix(in oklch, white 4%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.conflictColumn span {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.conflictColumn pre {
+  max-height: 9rem;
+  overflow: auto;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+/* ================== diff ================== */
+
+.diffPanel .diffViewer {
+  padding: 0.85rem 1rem 1rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  max-height: 360px;
+  overflow: auto;
+}
+
+.diffPanel .diffViewer.single {
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+}
+
+.diffRow {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr;
+  gap: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+}
+
+.diffRow.diff-added {
+  background: color-mix(in oklch, var(--moss) 14%, transparent);
+  color: var(--moss);
+}
+
+.diffRow.diff-deleted {
+  background: color-mix(in oklch, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.diffRow.diff-changed {
+  background: color-mix(in oklch, var(--copper) 14%, transparent);
+  color: var(--copper);
+}
+
+.diffRow.diff-context {
+  color: var(--text-secondary);
+}
+
+.diffSign {
+  font-weight: 600;
+  text-align: right;
+}
+
+.diffNote {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  background: color-mix(in oklch, white 4%, transparent);
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+}
+
+/* ================== events ================== */
+
+.eventPanel .eventList {
+  list-style: none;
+  margin: 0;
+  padding: 0.6rem 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 540px;
+  overflow: auto;
+}
+
+.eventCount {
+  background: color-mix(in oklch, white 5%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.eventRow {
+  display: grid;
+  grid-template-columns: 4.4rem 1fr;
+  gap: 0.55rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  background: color-mix(in oklch, white 3%, transparent);
+  border: 1px solid var(--line);
+}
+
+.eventKind {
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  border-radius: 4px;
+  padding: 0.18rem 0.4rem;
+  border: 1px solid var(--line);
+  align-self: flex-start;
+}
+
+.eventBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.eventDetail {
+  font-size: 0.82rem;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.eventDetail strong {
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+
+.eventMeta {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}

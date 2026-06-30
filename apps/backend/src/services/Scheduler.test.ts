@@ -373,3 +373,108 @@ describe("Scheduler — board-as-state-machine (M1)", () => {
       expect(acts.some((a) => a.actorName === "Scheduler" && a.action.includes("run budget"))).toBe(true)
     }))
 })
+
+describe("Scheduler — acceptance-criteria verification gate", () => {
+  const withCriteria = (text: string) => `Do the work.\n\nAcceptance criteria: ${text}`
+
+  it("holds a completed card at in_review and invokes the verifier instead of auto-advancing", () =>
+    withCtx(({ repos, companyId, starter, complete }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      const worker = repos.agents.create({ companyId, name: "W", role: "Engineer" })
+      const card = repos.issues.create({
+        companyId, title: "Build store", status: "todo", parentId: root.id,
+        assigneeIds: [worker.id], description: withCriteria("A live store exists."),
+      })
+
+      const calls: string[] = []
+      const scheduler = new Scheduler(repos, { maxVerifications: 1 })
+      scheduler.configure(starter)
+      scheduler.configureVerificationHandler((_c, c, criteria) => {
+        calls.push(criteria)
+        return repos.runs.create({ agentId: worker.id, issueId: c.id }).id
+      })
+      scheduler.start(companyId, root.id)
+      complete(scheduler, repos.runs.list({ companyId })[0].id)
+
+      expect(calls).toEqual(["A live store exists."])
+      expect(repos.issues.get(card.id)!.status).toBe("in_review") // held, not done
+    }))
+
+  it("met verdict advances the card to done", () =>
+    withCtx(({ repos, companyId }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      const card = repos.issues.create({
+        companyId, title: "Research", status: "in_review", parentId: root.id,
+        description: withCriteria("A blueprint exists."),
+      })
+      const scheduler = new Scheduler(repos)
+      scheduler.start(companyId, root.id)
+      expect(scheduler.applyVerification(companyId, card.id, true, "Blueprint present.")).toBe(true)
+      expect(repos.issues.get(card.id)!.status).toBe("done")
+    }))
+
+  it("unmet verdict escalates the card to the human board as a blocker", () =>
+    withCtx(({ repos, companyId }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      const card = repos.issues.create({
+        companyId, title: "Build store", status: "in_review", parentId: root.id,
+        description: withCriteria("A live store exists."),
+      })
+      const scheduler = new Scheduler(repos)
+      scheduler.start(companyId, root.id)
+      scheduler.applyVerification(companyId, card.id, false, "No store was created.")
+      const after = repos.issues.get(card.id)!
+      expect(after.status).toBe("todo")
+      expect(after.assigneeIds).toContain("human-board")
+      const msgs = repos.messages.listByIssue(card.id).filter((m) => m.authorType === "system")
+      expect(msgs.some((m) => m.content.includes("Acceptance check failed"))).toBe(true)
+    }))
+
+  it("a card with no acceptance criteria auto-advances unchanged", () =>
+    withCtx(({ repos, companyId, starter, complete }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      const worker = repos.agents.create({ companyId, name: "W", role: "Engineer" })
+      const card = repos.issues.create({
+        companyId, title: "Plain", status: "todo", parentId: root.id,
+        assigneeIds: [worker.id], description: "Just do it.",
+      })
+      let verifierCalled = false
+      const scheduler = new Scheduler(repos)
+      scheduler.configure(starter)
+      scheduler.configureVerificationHandler(() => { verifierCalled = true; return "x" })
+      scheduler.start(companyId, root.id)
+      complete(scheduler, repos.runs.list({ companyId })[0].id)
+
+      expect(verifierCalled).toBe(false)
+      expect(repos.issues.get(card.id)!.status).toBe("done")
+    }))
+
+  it("bounds the verify→rework cycle: once the budget is spent, a clean completion advances", () =>
+    withCtx(({ repos, companyId, starter, complete }) => {
+      const root = repos.issues.create({ companyId, title: "Root", status: "in_progress" })
+      const worker = repos.agents.create({ companyId, name: "W", role: "Engineer" })
+      const card = repos.issues.create({
+        companyId, title: "Build store", status: "todo", parentId: root.id,
+        assigneeIds: [worker.id], description: withCriteria("A live store exists."),
+      })
+      let verifyCount = 0
+      const scheduler = new Scheduler(repos, { maxVerifications: 1 })
+      scheduler.configure(starter)
+      scheduler.configureVerificationHandler((_c, c) => {
+        verifyCount++
+        return repos.runs.create({ agentId: worker.id, issueId: c.id }).id
+      })
+      scheduler.start(companyId, root.id)
+      complete(scheduler, repos.runs.list({ companyId })[0].id) // 1st completion → verifies
+      expect(verifyCount).toBe(1)
+      expect(repos.issues.get(card.id)!.status).toBe("in_review")
+
+      // The card comes back for another clean completion. Budget is spent (1/1),
+      // so it must NOT re-verify — it advances to done.
+      repos.issues.update(card.id, { status: "in_progress" })
+      const again = repos.runs.create({ agentId: worker.id, issueId: card.id })
+      complete(scheduler, again.id)
+      expect(verifyCount).toBe(1)
+      expect(repos.issues.get(card.id)!.status).toBe("done")
+    }))
+})

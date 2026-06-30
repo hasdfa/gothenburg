@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { Badge, Button, Card, Flex, SegmentedControl, Text } from "@radix-ui/themes"
-import { GitBranch, Loader2 } from "lucide-react"
+import { GitBranch, Loader2, PackageCheck } from "lucide-react"
 import type { Issue } from "@gothenburg/protocol"
 import { AUTO_MERGE_LABEL, AUTOPILOT_LABEL, BOARD_ASSIGNEE_ID } from "@gothenburg/protocol"
 import { useOrchestration } from "../../lib/hooks"
@@ -26,7 +26,7 @@ const fmtDuration = (ms: number): string => {
 export function OrchestrationPanel({ issue }: { issue: Issue }) {
   const { data: status, loading, refresh } = useOrchestration(issue.id)
   const [acting, setActing] = useState<string | null>(null)
-  const [labels, setLabels] = useState<string[]>(issue.labels)
+  const [labels, setLabels] = useState<string[]>([...issue.labels])
 
   const hasChildren = (status?.total ?? 0) > 0
   const hasOrchestrator = issue.assigneeIds.some((id) => id !== BOARD_ASSIGNEE_ID)
@@ -111,6 +111,15 @@ export function OrchestrationPanel({ issue }: { issue: Issue }) {
             : "company default (approve plan + merge)"}
         </Text>
       </Flex>
+
+      {issue.labels.includes("delivered") && (
+        <Flex align="center" gap="2" mb="2">
+          <PackageCheck size={14} color="var(--green-9)" />
+          <Text size="1" color="green" weight="medium">
+            Delivered — see the packaged hand-off in this issue’s thread
+          </Text>
+        </Flex>
+      )}
 
       {loading && !status && <Text size="1" color="gray">Loading…</Text>}
 

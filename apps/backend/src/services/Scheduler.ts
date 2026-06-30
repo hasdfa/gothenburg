@@ -6,6 +6,7 @@ import {
   type IssueStatus,
 } from "@gothenburg/protocol"
 import type { Repos } from "./Repos.js"
+import { deliverRoot } from "./delivery.js"
 
 const isResolved = (s: IssueStatus): boolean => s === "done" || s === "cancelled"
 
@@ -82,6 +83,15 @@ export class Scheduler {
    * escalation. Returns false → escalate to the human board.
    */
   private onRecover: ((companyId: string, card: Issue, error: string | null) => boolean) | null = null
+  /**
+   * Optional hook fired before a completed card with acceptance criteria
+   * auto-advances to `done`. If it launches a verifier run (returns that run's
+   * id), the card stays `in_review` until the verifier calls back via
+   * `applyVerification`. Returns null → skip verification (advance as before).
+   */
+  private onVerify:
+    | ((companyId: string, card: Issue, criteria: string) => string | null)
+    | null = null
   /** rootIssueId → companyId for every active orchestration. */
   private active = new Map<string, string>()
   /** Reentrancy guard so a settle-triggered tick can't recurse into itself. */
@@ -95,6 +105,11 @@ export class Scheduler {
   private retries = new Map<string, number>()
   /** issueId → CEO-recovery attempts so far. */
   private recoveries = new Map<string, number>()
+  /** issueId → acceptance-verification attempts so far (bounds the gate). */
+  private verifications = new Map<string, number>()
+  /** Run ids that are acceptance-verifier runs (so their settle is handled specially). */
+  private verifierRuns = new Set<string>()
+  private maxVerifications: number
   /** rootId → cumulative worker runs started for that orchestration. */
   private runCounts = new Map<string, number>()
   /** rootIds whose budget-cap escalation has already been logged (log once). */
@@ -109,6 +124,7 @@ export class Scheduler {
       maxRetries?: number
       maxRecoveries?: number
       maxRuns?: number
+      maxVerifications?: number
     } = {}
   ) {
     this.maxConcurrency = Math.max(1, opts.maxConcurrency ?? 4)
@@ -126,6 +142,10 @@ export class Scheduler {
     // per orchestration as a runaway backstop. Hitting it halts new starts and
     // escalates to the human instead of silently looping.
     this.maxRuns = Math.max(1, opts.maxRuns ?? 200)
+    // Acceptance-criteria gate: how many times a card may be sent back for
+    // independent verification before the scheduler stops gating and accepts
+    // a clean completion. Keeps the verify→rework cycle bounded.
+    this.maxVerifications = Math.max(0, opts.maxVerifications ?? 1)
   }
 
   /** Wire the production run-starter. Until called, ticks are no-ops. */
@@ -141,6 +161,23 @@ export class Scheduler {
   /** Wire the failure-recovery handler (see `onRecover`). Optional. */
   configureRecoveryHandler(fn: (companyId: string, card: Issue, error: string | null) => boolean): void {
     this.onRecover = fn
+  }
+
+  /** Wire the acceptance-verification handler (see `onVerify`). Optional. */
+  configureVerificationHandler(
+    fn: (companyId: string, card: Issue, criteria: string) => string | null
+  ): void {
+    this.onVerify = fn
+  }
+
+  /**
+   * The acceptance criteria carried by a card, or null. It's appended to the
+   * issue description at plan fan-out as `Acceptance criteria: …`.
+   */
+  acceptanceCriteria(issue: Issue): string | null {
+    const m = issue.description.match(/Acceptance criteria:\s*([\s\S]+)$/)
+    const text = m?.[1]?.trim()
+    return text ? text : null
   }
 
   /** Begin orchestrating a root issue: register it and run an immediate tick. */
@@ -244,6 +281,22 @@ export class Scheduler {
     const issue = this.repos.issues.get(run.issueId)
     if (!issue?.parentId) return
     if (!this.active.has(issue.parentId)) return
+
+    // A verifier run finished. Its verdict (if any) was already applied via
+    // `applyVerification`, so don't treat this like a fresh work completion
+    // (which would loop back into verification). If the verifier never rendered
+    // a verdict (e.g. it stopped without calling submit_verification), accept
+    // the underlying work so the card doesn't get stuck mid-review.
+    if (this.verifierRuns.has(runId)) {
+      this.verifierRuns.delete(runId)
+      if (issue.status === "in_review" || issue.status === "in_progress") {
+        this.repos.issues.update(issue.id, { status: "done" })
+      }
+      this.tick(issue.parentId)
+      this.propagateCompletion(issue.companyId, issue.parentId)
+      return
+    }
+
     // Failure policy (M5): retry a failed worker a bounded number of times, then
     // escalate to the human board. Don't advance/propagate on failure.
     if (run.status === "failed") {
@@ -254,8 +307,25 @@ export class Scheduler {
     this.retries.delete(issue.id)
     this.recoveries.delete(issue.id)
     // The pool already moved a successfully-completed card `in_progress → in_review`.
-    // With no review gate (M1), promote it to `done` so dependent cards unblock.
     if (this.autoAdvanceReview && run.status === "completed" && issue.status === "in_review") {
+      // Acceptance gate: if the card declared acceptance criteria and a verifier
+      // is wired, send it for an independent check instead of auto-advancing.
+      // The card stays `in_review` until the verifier calls `applyVerification`.
+      const criteria = this.acceptanceCriteria(issue)
+      const attempts = this.verifications.get(issue.id) ?? 0
+      if (criteria && this.onVerify && attempts < this.maxVerifications) {
+        this.verifications.set(issue.id, attempts + 1)
+        const verifierRunId = this.onVerify(issue.companyId, issue, criteria)
+        if (verifierRunId) {
+          this.verifierRuns.add(verifierRunId)
+          // Leave the card in_review; verification is in flight. Re-tick the
+          // parent so unrelated ready siblings still progress, but don't
+          // propagate — this card isn't resolved yet.
+          this.tick(issue.parentId)
+          return
+        }
+      }
+      // No criteria / no verifier / budget spent → advance so dependents unblock.
       this.repos.issues.update(issue.id, { status: "done" })
     }
     this.tick(issue.parentId)
@@ -263,6 +333,51 @@ export class Scheduler {
     // parent's completion behavior (auto-complete or open a merge gate), bubbling
     // up the ancestor chain.
     this.propagateCompletion(issue.companyId, issue.parentId)
+  }
+
+  /**
+   * Apply an acceptance-verification verdict for a card (called by the verifier
+   * via the API). `met` → mark the card done and unblock dependents. Not met →
+   * record the reason and escalate the card to the human board as an unmet
+   * blocker, so downstream work stays gated rather than building on unmet work.
+   */
+  applyVerification(companyId: string, issueId: string, met: boolean, reason: string): boolean {
+    const issue = this.repos.issues.get(issueId)
+    if (!issue || issue.companyId !== companyId) return false
+    if (issue.status === "done" || issue.status === "cancelled") return false
+
+    this.repos.messages.create({
+      issueId: issue.id,
+      authorId: "system",
+      authorType: "system",
+      content: met
+        ? `✅ Acceptance check passed. ${reason}`.trim()
+        : `⛔ Acceptance check failed — sent back to the board. ${reason}`.trim(),
+    })
+    this.repos.activity.create({
+      companyId,
+      actorId: "system",
+      actorType: "system",
+      actorName: "Verifier",
+      action: met ? "verified acceptance criteria for" : "rejected (acceptance criteria unmet) for",
+      targetType: "issue",
+      targetId: issue.id,
+      targetName: issue.identifier,
+    })
+
+    if (met) {
+      this.repos.issues.update(issue.id, { status: "done" })
+      if (issue.parentId && this.active.has(issue.parentId)) {
+        this.tick(issue.parentId)
+        this.propagateCompletion(companyId, issue.parentId)
+      }
+    } else {
+      // Re-queue as a human-board blocker (the scheduler won't auto-run it),
+      // leaving downstream cards gated until a human acts.
+      this.repos.issues.update(issue.id, { status: "todo", assigneeIds: [BOARD_ASSIGNEE_ID] })
+      if (issue.parentId && this.active.has(issue.parentId)) this.tick(issue.parentId)
+    }
+    return true
   }
 
   /**
@@ -340,6 +455,8 @@ export class Scheduler {
         mode === "autopilot"
       if (autoComplete) {
         this.repos.issues.update(parent.id, { status: "done" })
+        // If this is the orchestration root, package the final delivery.
+        if (this.active.has(parent.id)) deliverRoot(this.repos, companyId, parent.id)
         if (parent.parentId && this.active.has(parent.parentId)) this.tick(parent.parentId)
         pid = parent.parentId // bubble the completion up
         continue
@@ -388,7 +505,7 @@ export class Scheduler {
       for (const run of this.repos.runs.list({ issueId: id })) {
         effort.runs++
         effort.toolCalls += run.toolCallCount || 0
-        effort.cost += run.cost || 0
+        // cost is not tracked per-run yet; effort.cost stays 0 until usage lands.
         if (run.startedAt && run.endedAt) {
           effort.durationMs += Math.max(0, Date.parse(run.endedAt) - Date.parse(run.startedAt))
         }

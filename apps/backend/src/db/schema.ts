@@ -202,6 +202,17 @@ CREATE TABLE IF NOT EXISTS plan_proposals (
 CREATE INDEX IF NOT EXISTS idx_plan_proposals_company_status ON plan_proposals(company_id, status);
 CREATE INDEX IF NOT EXISTS idx_plan_proposals_root ON plan_proposals(root_issue_id);
 
+CREATE TABLE IF NOT EXISTS company_secrets (
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  value_enc TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'secret',
+  note TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (company_id, key)
+);
+
 CREATE TABLE IF NOT EXISTS company_settings (
   company_id TEXT PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
   autonomy_mode TEXT NOT NULL DEFAULT 'gated'

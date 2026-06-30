@@ -66,7 +66,14 @@ const tools = [
       "auto-run on it (delegate work). Set assigneeIds to ['human-board'] to assign a task to the HUMAN " +
       "— use this whenever you need something from them (a credential, asset, decision, or approval): " +
       "describe exactly what to provide in the description. It appears on the board for the human and " +
-      "does not auto-run; the human completes it there.",
+      "does not auto-run; the human completes it there. " +
+      "TO REQUEST A SECRET/CREDENTIAL (API key, token, password): assign to ['human-board'] and add the " +
+      "label 'secret:<key>' (e.g. 'secret:shopify_admin_token') — the human gets a secure input that " +
+      "stores the value encrypted; NEVER ask for secrets in plain chat. " +
+      "FOR REAL-MONEY SPEND (buying a domain, ad budget, inventory): assign to ['human-board'] and add the " +
+      "label 'spend' — the human is guided to either pay directly or set up a spending-limited card scoped " +
+      "to this company, stored securely. Reference a stored secret in your work by its key; the value is " +
+      "injected server-side and never exposed to you.",
     inputSchema: {
       type: "object",
       properties: {
@@ -80,6 +87,12 @@ const tools = [
           type: "array",
           items: { type: "string" },
           description: "Agent ids of the assignees. Pass an empty array to leave unassigned.",
+        },
+        labels: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Optional labels. Use 'secret:<key>' to request an encrypted credential, or 'spend' for real-money spend.",
         },
       },
       required: ["title"],
@@ -208,6 +221,23 @@ const tools = [
     },
   },
   {
+    name: "submit_verification",
+    description:
+      "Submit your acceptance-criteria verdict for the sub-task you are reviewing (your current issue). " +
+      "Set met=true ONLY if the acceptance criteria are genuinely satisfied; otherwise met=false with a " +
+      "one-line `reason` naming what is missing. met=true advances the card to done; met=false sends it " +
+      "back to the board as an unmet blocker. Call this exactly once, then stop.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        met: { type: "boolean", description: "Whether the acceptance criteria are genuinely met." },
+        reason: { type: "string", description: "One-line justification (what is missing, if not met)." },
+      },
+      required: ["met", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "propose_hire",
     description:
       "Propose hiring a new employee. Creates a pending proposal; a human reviewer will approve or reject. Reference an existing agentConfigurationId from the team snapshot.",
@@ -301,6 +331,7 @@ const handleCall = async (
         status: "todo",
         parentId: ISSUE_ID || null,
         assigneeIds: Array.isArray(args.assigneeIds) ? args.assigneeIds : [],
+        labels: Array.isArray(args.labels) ? args.labels : [],
       })
       return ok(created)
     }
@@ -358,6 +389,14 @@ const handleCall = async (
         summary: args.summary ?? "",
       })
       return ok(created)
+    }
+    case "submit_verification": {
+      if (!ISSUE_ID) return fail("no current issue in context to verify")
+      const result = await apiCall("POST", `/issues/${encodeURIComponent(ISSUE_ID)}/verification`, {
+        met: args.met === true,
+        reason: typeof args.reason === "string" ? args.reason : "",
+      })
+      return ok(result)
     }
     case "propose_hire": {
       const created = await apiCall("POST", "/hire-proposals", {

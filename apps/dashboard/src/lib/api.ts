@@ -44,6 +44,14 @@ export type OrchestrationStatus = {
   effort: { runs: number; toolCalls: number; durationMs: number; cost: number }
 }
 
+export type SecretMeta = {
+  key: string
+  kind: string
+  note: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 let _companyId: string | null = null
 
 export const setCompanyId = (id: string | null) => {
@@ -120,6 +128,15 @@ export const api = {
     getSettings: () => request<{ autonomyMode: AutonomyMode }>("GET", "/company/settings"),
     setAutonomyMode: (autonomyMode: AutonomyMode) =>
       request<{ autonomyMode: AutonomyMode }>("PATCH", "/company/settings", { autonomyMode }),
+  },
+  secrets: {
+    // Lists metadata only — values are never returned by the API.
+    list: () => request<SecretMeta[]>("GET", "/secrets"),
+    // Stores a value encrypted at rest. If issueId is given, the requesting
+    // human task is auto-completed so dependents unblock. The value is sent
+    // once over TLS and never echoed back or logged.
+    set: (input: { key: string; value: string; kind?: string; note?: string; issueId?: string }) =>
+      request<SecretMeta>("POST", "/secrets", input),
   },
   agentConfigurations: {
     list: () => request<AgentConfiguration[]>("GET", "/agent-configurations"),
